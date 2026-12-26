@@ -10,7 +10,7 @@ pub const MAGIC: &str = "pitwall-hold";
 /// The meta file's schema.
 pub const SCHEMA: u32 = 1;
 /// What this holder can do beyond the frozen core of proto 1.
-pub const FEATURES: &[&str] = &["replies-xterm6", "history-lines", "pending-bytes", "notes", "feed", "program-status"];
+pub const FEATURES: &[&str] = &["replies-xterm6", "history-lines", "pending-bytes", "notes", "feed", "program-status", "owned-input"];
 
 /// The largest terminal a holder takes (CONTRACT.md §8): a wider screen than any window draws,
 /// and a model of it a few MiB at most.
@@ -45,6 +45,18 @@ pub enum State {
     Pending,
     Running,
     Exited,
+}
+
+/// Whom a terminal's input is for (the `owned-input` feature, CONTRACT.md §8): the program that
+/// held the terminal as the input was judged. It goes as the input's note, which a holder without
+/// the feature leaves unread.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct Owner {
+    /// unix: the terminal's foreground process group. Windows: the program's process.
+    pub pid: u32,
+    /// Windows: that process's stamp (`meta::stamp`), since a pid is handed out again quickly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stamp: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]

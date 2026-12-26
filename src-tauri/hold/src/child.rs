@@ -2,6 +2,7 @@
 //! or job, waited for and ended as a whole (CONTRACT.md §9).
 
 use std::io::{self, Read, Write};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +45,13 @@ pub trait PtyControl: Send + Sync {
     fn resize(&self, cols: u16, rows: u16) -> io::Result<()>;
     /// The terminal's foreground process group (unix).
     fn foreground(&self) -> Option<i32>;
+    /// Waits up to `wait` for room in the terminal's input queue; true too where that can't be
+    /// told, and the write then waits as any does.
+    fn room(&self, _wait: Duration) -> bool {
+        true
+    }
+    /// Drops what the terminal's programs haven't read of its input.
+    fn drop_unread(&self) {}
 }
 
 pub struct PipeChild {
@@ -93,6 +101,30 @@ mod imp {
 
         fn foreground(&self) -> Option<i32> {
             self.0.lock().unwrap_or_else(|p| p.into_inner()).process_group_leader()
+        }
+
+        fn room(&self, wait: Duration) -> bool {
+            // The master stays open as long as `self`; its lock isn't held through the wait.
+            let Some(fd) = self.0.lock().unwrap_or_else(|p| p.into_inner()).as_raw_fd() else {
+                return true;
+            };
+            let mut poll = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
+            // SAFETY: one pollfd, on a descriptor that is open.
+            unsafe { libc::poll(&mut poll, 1, wait.as_millis() as libc::c_int) != 0 }
+        }
+
+        fn drop_unread(&self) {
+            let Some(fd) = self.0.lock().unwrap_or_else(|p| p.into_inner()).as_raw_fd() else {
+                return;
+            };
+            // SAFETY: flushes a queue of a terminal we hold open. macOS takes the master's call as
+            // the terminal's own; on Linux the master's output queue is the terminal's input.
+            unsafe {
+                #[cfg(target_os = "macos")]
+                libc::ioctl(fd, libc::TIOCFLUSH, &(1 as libc::c_int)); // FREAD
+                #[cfg(not(target_os = "macos"))]
+                libc::tcflush(fd, libc::TCOFLUSH);
+            }
         }
     }
 

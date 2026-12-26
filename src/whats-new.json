@@ -4,6 +4,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Late keys from your phone stay out of the shell",
+        "tr": "Telefondan yazılanın kabuğa düşmesi düzeltildi",
+        "de": "Späte Eingaben vom Handy landen nicht mehr in der Shell",
+        "es": "Lo que escribes en el móvil ya no acaba en la shell",
+        "ru": "Ввод с телефона больше не попадает в оболочку",
+        "ja": "スマホからの入力がシェルに流れなくなりました",
+        "zh-Hans": "手机上的输入不会再落到 Shell 里"
+      },
+      "body": {
+        "en": "If an agent closes while you're typing to it from your phone, what hadn't arrived yet is dropped instead of being run as a command.",
+        "tr": "Telefondan yazarken ajan kapanırsa yolda kalan yazı artık komut olarak çalışmıyor, siliniyor.",
+        "de": "Endet ein Agent, während du ihm vom Handy aus schreibst, wird der Rest verworfen und nicht als Befehl ausgeführt.",
+        "es": "Si un agente se cierra mientras le escribes desde el móvil, lo que quedaba por llegar se descarta y no se ejecuta como comando.",
+        "ru": "Если агент закроется, пока вы пишете ему с телефона, недошедший текст отбрасывается, а не выполняется как команда.",
+        "ja": "スマホから入力中にエージェントが終了しても、届いていなかった文字は破棄され、コマンドとして実行されません。",
+        "zh-Hans": "如果你在手机上输入时智能体退出了，还没送达的内容会被丢弃，不会被当作命令执行。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "A finished Claude no longer looks stuck on a permission",
         "tr": "Biten Claude'un izin bekliyor görünmesi düzeltildi",
         "de": "Fertiges Claude wirkt nicht mehr, als warte es auf eine Erlaubnis",

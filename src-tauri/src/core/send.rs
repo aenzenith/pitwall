@@ -18,6 +18,7 @@ use std::thread;
 
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
+use pitwall_hold::proto::Owner;
 
 use super::sessions::Running;
 use super::*;
@@ -102,6 +103,23 @@ impl Reads {
     /// The sessions that run under `shell`, each with its agent.
     pub(super) fn running_under(&self, shell: u32) -> impl Iterator<Item = (Agent, &Running)> {
         self.running.iter().flat_map(move |(agent, running)| running.values().filter(move |run| run.lineage.contains(&shell)).map(move |run| (*agent, run)))
+    }
+}
+
+/// Whom keys judged able to go into a tab are for (`Core::judge_keys`): its agent, which held the
+/// terminal then, or the tab as it stands (its shell, or a program run in it).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum KeysFor {
+    Agent(Owner),
+    Tab,
+}
+
+impl KeysFor {
+    pub(super) fn owner(self) -> Option<Owner> {
+        match self {
+            KeysFor::Agent(owner) => Some(owner),
+            KeysFor::Tab => None,
+        }
     }
 }
 
@@ -250,7 +268,7 @@ impl Core {
         for id in ids {
             let skipped = match self.judge(id, &mut reads) {
                 Ok(Way::Paste) => {
-                    self.write_terminal(id, &pasted(text));
+                    self.write_terminal_for(id, &pasted(text), self.keys_for(id, &reads).and_then(KeysFor::owner));
                     waiting.push(id);
                     None
                 }
@@ -275,7 +293,7 @@ impl Core {
             let mut reads = read();
             for id in waiting {
                 match self.judge(id, &mut reads) {
-                    Ok(Way::Paste) => self.write_terminal(id, "\r"),
+                    Ok(Way::Paste) => self.write_terminal_for(id, "\r", self.keys_for(id, &reads).and_then(KeysFor::owner)),
                     other => {
                         if let Some(result) = results.iter_mut().find(|result| result.id == id) {
                             result.pasted = true;
@@ -293,18 +311,45 @@ impl Core {
     /// agent's tab whose agent ended, now a shell, only while `shells` lets shells go to the
     /// phone. Never a dialog, an agent that can't be told or is starting, a chat (its messages go
     /// as a chat's), an administrator's tab or one of the laps'.
-    pub(super) fn judge_keys(self: &Arc<Self>, id: u64, shells: bool) -> bool {
+    ///
+    /// Whom they are for, none when they may not go: keys for an agent never reach the shell it
+    /// leaves (`Held::write_for`).
+    pub(super) fn judge_keys(self: &Arc<Self>, id: u64, shells: bool) -> Option<KeysFor> {
         let mut reads = self.reads_now();
         match self.judge(id, &mut reads) {
-            Ok(Way::Paste | Way::Lines) | Err(SendSkip::Busy | SendSkip::Resting) => true,
-            Err(SendSkip::Ended) => shells,
-            _ => false,
+            Ok(Way::Paste) => self.keys_for(id, &reads),
+            Ok(Way::Lines) | Err(SendSkip::Busy | SendSkip::Resting) => Some(KeysFor::Tab),
+            Err(SendSkip::Ended) => shells.then_some(KeysFor::Tab),
+            _ => None,
         }
     }
 
-    /// Whether the agent that runs in tab `id` now, read afresh, shows a dialog.
-    pub(super) fn shows_dialog(self: &Arc<Self>, id: u64) -> bool {
-        self.judge(id, &mut self.reads_now()) == Err(SendSkip::Dialog)
+    /// The agent that runs in tab `id` now, read afresh, when it shows a dialog: whom its answer is
+    /// for.
+    pub(super) fn dialog_keys(self: &Arc<Self>, id: u64) -> Option<KeysFor> {
+        let mut reads = self.reads_now();
+        (self.judge(id, &mut reads) == Err(SendSkip::Dialog)).then(|| self.keys_for(id, &reads)).flatten()
+    }
+
+    /// The agent of `reads` that holds tab `id`'s terminal: its process group in the foreground, or
+    /// on Windows its process, which the shell waits for. None when the shell holds it again. One
+    /// run in its shell's place (`exec`) ends the tab with it, so its keys need no owner.
+    fn keys_for(&self, id: u64, reads: &Reads) -> Option<KeysFor> {
+        let shell = self.terminal_shells().into_iter().find(|(_, tab, _)| *tab == id).map(|(shell, ..)| shell)?;
+        #[cfg(unix)]
+        {
+            let group = process::terminal_group(shell).filter(|group| *group > 1)?;
+            if group != shell {
+                return Some(KeysFor::Agent(Owner { pid: group, stamp: None }));
+            }
+            reads.running_under(shell).any(|(_, run)| run.pid == shell).then_some(KeysFor::Tab)
+        }
+        #[cfg(not(unix))]
+        {
+            let (_, run) = reads.running_under(shell).min_by_key(|(_, run)| run.lineage.iter().position(|pid| *pid == shell))?;
+            let stamp = pitwall_hold::meta::stamp(run.pid).ok().flatten()?;
+            Some(KeysFor::Agent(Owner { pid: run.pid, stamp: Some(stamp) }))
+        }
     }
 
     /// How tab `id` takes a message now, or why it takes none.

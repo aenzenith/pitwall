@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 use pitwall_link::rights::{Level, Terminal};
 use serde::Serialize;
 
+use super::send::KeysFor;
 use super::{Core, CoreEvent};
 pub use store::DeviceView;
 
@@ -1076,8 +1077,11 @@ impl Core {
     /// lock, so no rest begins between the look and the write and nothing is held for an agent
     /// woken later, past a grant that may end meanwhile (Codex's final review, H3). False, and the
     /// session woken, when it rests.
-    pub(super) fn phone_write(&self, id: u64, data: &str) -> bool {
-        if !self.write_unrested(id, data) {
+    ///
+    /// `keys` says whom they were judged for: an agent's are dropped, not its shell's, when it ends
+    /// while they wait.
+    pub(super) fn phone_write(&self, id: u64, data: &str, keys: KeysFor) -> bool {
+        if !self.write_unrested(id, data, keys.owner()) {
             self.wake_rest(id);
             return false;
         }
@@ -1393,6 +1397,58 @@ mod tests {
         core.lock().terminal_list.iter_mut().find(|view| view.id == tab).unwrap().rest = Some(crate::core::RestState::Resting);
         let resting = core.phone_agent_guard(tab, "claude").expect("a resting session was refused");
         assert_eq!((resting.group, resting.until), (None, None));
+        core.close_terminal(tab);
+    }
+
+    /// Keys judged for an agent never reach its shell: they waited in a full input queue, the
+    /// agent ended, and what was left of them is dropped, its commands never run.
+    #[cfg(unix)]
+    #[test]
+    fn keys_for_an_agent_that_ended_never_reach_its_shell() {
+        let wait_for = |done: &mut dyn FnMut() -> bool| {
+            let until = Instant::now() + Duration::from_secs(20);
+            while Instant::now() < until {
+                if done() {
+                    return true;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::new(
+            crate::core::CoreConfig {
+                registry_dir: tmp.path().join("registry"),
+                claude_dir: tmp.path().join("claude").join("projects"),
+                codex_home: tmp.path().join("codex"),
+                antigravity_home: tmp.path().join("antigravity"),
+                settings_file: tmp.path().join("config").join("settings.json"),
+                claude_settings: tmp.path().join("claude").join("settings.json"),
+                legacy_registries: Vec::new(),
+                title: "Pitwall".into(),
+            },
+            Arc::new(|_| {}),
+        );
+        let alpha = tmp.path().join("alpha");
+        std::fs::create_dir_all(&alpha).unwrap();
+        let alpha = std::fs::canonicalize(alpha).unwrap();
+        core.add_project(&alpha.to_string_lossy()).unwrap();
+        let tab = core.open_terminal(&alpha.to_string_lossy(), false, Some((80, 24))).unwrap().id;
+        assert!(wait_for(&mut || !core.terminal_buffer(tab).data.is_empty() && !core.terminal_busy(tab, &mut None)), "the shell never came up");
+        let shell = core.terminal_shells().into_iter().find(|(_, id, _)| *id == tab).map(|(shell, ..)| shell).unwrap();
+
+        // An agent that reads nothing, as one hung or starting does, and then ends.
+        core.write_terminal(tab, "sh -c 'stty raw -echo; echo up-$((40+2)); sleep 2; stty sane'\r");
+        assert!(wait_for(&mut || core.terminal_buffer(tab).data.contains("up-42")), "the stand-in never ran");
+        let keys = format!("{}\rtouch leaked\r", ":\r".repeat(3000));
+        let group = crate::process::terminal_group(shell).filter(|group| *group != shell).expect("the stand-in isn't in front");
+        assert!(core.phone_write(tab, &keys, KeysFor::Agent(pitwall_hold::proto::Owner { pid: group, stamp: None })));
+        assert!(wait_for(&mut || crate::process::terminal_group(shell) == Some(shell)), "the stand-in never ended");
+        thread::sleep(Duration::from_secs(2));
+        // The user's own next command: the shell reads on.
+        core.write_terminal(tab, "\rtouch mine\r");
+        assert!(wait_for(&mut || alpha.join("mine").exists()), "the shell takes no more input");
+        assert!(!alpha.join("leaked").exists(), "keys meant for the agent ran in its shell");
         core.close_terminal(tab);
     }
 }

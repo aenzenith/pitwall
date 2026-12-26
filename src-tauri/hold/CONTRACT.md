@@ -201,6 +201,17 @@ A terminal's input is written in steps of 4 KiB, the epoch checked before each: 
 an old input at the next step. A chat's line, once its write began, goes whole (half a line would
 be the child's to misread); it is in the log as written, with its count, for the new controller.
 
+**Input with an owner** (the `owned-input` feature). A terminal's input may name the program it is
+for: its note is JSON, `{"pid", "stamp"?}`, `pid` being the terminal's foreground process group on
+unix, the program's process and its stamp (§5) on Windows. It goes in steps of 256 bytes, and before
+each the holder looks whether that program still holds the terminal and waits (10 ms a look) for room
+in the terminal's queue rather than in the write. Once another program holds it (the shell again), or
+that can't be told, the rest is dropped and on unix what the terminal still held unread with it:
+`Done{written, whole: false}`, as for an input a takeover cut. A note that is no such JSON is
+`Failed{malformed}`. A holder without the feature leaves the note unread, so its client sends small
+pieces, looking itself before each. What stays open is the last look's own moment: bytes the terminal
+took right before the program ended, once the whole input was written, are the next reader's.
+
 ## 7. Framing
 
 A frame is `len: u32 LE` (of what follows), `kind: u8`, `flags: u8`, `body`. `len` is at most
@@ -211,7 +222,7 @@ continues it; parts are joined up to 64 MiB (`JOIN_CAP`), beyond which the conne
 | kind | name | body |
 |---|---|---|
 | 0x01 | Output | `seq: u64 LE` (byte offset in the child's output stream), bytes |
-| 0x02 | Input | `op: u64 LE`, bytes; for a pipe, one line without its newline, then (flags bit 1) the note and its length, `note_len: u32 LE`, last |
+| 0x02 | Input | `op: u64 LE`, bytes; for a pipe, one line without its newline, then (flags bit 1) the note and its length, `note_len: u32 LE`, last; a terminal's note is its owner (§6) |
 | 0x03 | Line | `seq: u64 LE`, `dir: u8` (0 stdout, 1 stderr, 2 written to the child), `lflags: u8` (bit 0 cut at `LINE_CAP`, bit 1 no newline at EOF), bytes, then for dir 2 the note, `note_len: u32 LE`, `op: u64 LE` and `written: u64 LE` (bytes of the line and its newline handed to the child) last |
 | 0x10 | Control | UTF-8 JSON, `{"t": "<Name>", …}` |
 

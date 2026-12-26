@@ -18,6 +18,7 @@ use crate::core::laps::{Place, When};
 use crate::core::output::MARKER;
 use crate::core::prompt_images;
 use crate::core::routing::Origin;
+use crate::core::send::KeysFor;
 use crate::core::Core;
 
 /// What one reply of a chat's carries to a phone at most, in bytes of its frames' text: well under
@@ -220,7 +221,7 @@ impl Core {
     }
 
     /// Whether keys may go into tab `tab` now (`judge_keys`): a shell that runs a program too.
-    fn phone_keys_judge(self: &Arc<Self>, tab: u64) -> bool {
+    fn phone_keys_judge(self: &Arc<Self>, tab: u64) -> Option<KeysFor> {
         let shells = self.lock().settings.phone_door.shells;
         self.judge_keys(tab, shells)
     }
@@ -807,9 +808,9 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             // keep the grant awake.
             conn.live_grant(tab, idle, max).map_err(fail)?;
             phone_unrest(core, tab)?;
-            conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
+            let keys = conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
             phone_agent_reads(core, conn, tab)?;
-            if !core.phone_write(tab, data) {
+            if !core.phone_write(tab, data, keys) {
                 return Err(fail("busy"));
             }
             Ok(json!({}))
@@ -828,12 +829,12 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             // keep the grant awake.
             conn.live_grant(tab, idle, max).map_err(fail)?;
             phone_unrest(core, tab)?;
-            conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
+            let keys = conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail)?;
             // In brackets, with nothing in it that could end them early.
             let clean: String = text.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
             let pasted = format!("\x1b[200~{}\x1b[201~", clean.replace('\n', "\r"));
             phone_agent_reads(core, conn, tab)?;
-            if !core.phone_write(tab, &pasted) {
+            if !core.phone_write(tab, &pasted, keys) {
                 return Err(fail("busy"));
             }
             Ok(json!({}))
@@ -856,8 +857,8 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
             phone_unrest(core, tab)?;
             let (dir, files) = core.save_images(&images).map_err(|_| fail("bad"))?;
             // Judged after the files are written, right before the paste.
-            let put = conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail).and_then(|()| phone_agent_reads(core, conn, tab)).and_then(|()| {
-                if core.phone_write(tab, &prompt_images::pasted(agent, &files)) {
+            let put = conn.keys_ok(tab, idle, max, || core.phone_keys_judge(tab)).map_err(fail).and_then(|keys| phone_agent_reads(core, conn, tab).map(|()| keys)).and_then(|keys| {
+                if core.phone_write(tab, &prompt_images::pasted(agent, &files), keys) {
                     Ok(json!({}))
                 } else {
                     Err(fail("busy"))
@@ -1056,11 +1057,11 @@ fn wait_answer(core: &Arc<Core>, conn: &Arc<Conn>, args: &Value) -> Answer {
     }
     // Its agent, read afresh, still shows that very dialog right before the keys go: the shell of
     // one that ended meanwhile gets none, nor does a dialog that came after it.
-    if !core.shows_dialog(tab) || core.phone_dialog(tab, !question).is_none_or(|now| now.print != dialog.print) {
+    let Some(keys) = core.dialog_keys(tab).filter(|_| core.phone_dialog(tab, !question).is_some_and(|now| now.print == dialog.print)) else {
         core.door.shared.answered_gone(tab, &dialog.print);
         return Err(fail("stale"));
-    }
-    core.write_terminal(tab, &bytes);
+    };
+    core.write_terminal_for(tab, &bytes, keys.owner());
     phone_answer_follow(core, tab, dialog.print, !question);
     Ok(json!({}))
 }

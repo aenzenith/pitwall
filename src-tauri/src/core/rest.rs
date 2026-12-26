@@ -560,13 +560,14 @@ impl Core {
     }
 
     /// `data` written into tab `id` while its session doesn't rest, the look and the write under
-    /// the rests' lock (`rest` begins under it too); false, nothing written, while it rests.
-    pub(super) fn write_unrested(&self, id: u64, data: &str) -> bool {
+    /// the rests' lock (`rest` begins under it too), for `owner` alone when there is one; false,
+    /// nothing written, while it rests.
+    pub(super) fn write_unrested(&self, id: u64, data: &str, owner: Option<pitwall_hold::proto::Owner>) -> bool {
         let rests = self.rests();
         if rests.contains_key(&id) {
             return false;
         }
-        self.tab_input(id, data);
+        self.tab_input_for(id, data, owner);
         drop(rests);
         true
     }

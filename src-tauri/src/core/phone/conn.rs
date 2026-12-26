@@ -19,6 +19,7 @@ use pitwall_link::wire::Sender;
 use serde_json::{json, Value};
 
 use super::{mac_name, now_ms, Pairing, Stage};
+use crate::core::send::KeysFor;
 use crate::core::Core;
 
 /// What may wait for a phone of one tab's output before it is dropped.
@@ -152,7 +153,7 @@ pub(super) struct Grant {
     opened: Instant,
     last: Instant,
     /// When the tab was last judged able to take keys, and what came of it.
-    judged: Option<(Instant, bool)>,
+    judged: Option<(Instant, Option<KeysFor>)>,
 }
 
 fn grant_ran_out(grant: &Grant, idle: Option<u32>, max: Option<u32>) -> Option<&'static str> {
@@ -461,20 +462,21 @@ impl Conn {
     /// yes as long, but any change of the sessions' state forgets it (`forget_judged`), so a
     /// dialog that opened is never typed into on an older yes. Only a key let through counts
     /// against the grant's idle minutes.
-    pub(super) fn keys_ok(&self, tab: u64, idle: Option<u32>, max: Option<u32>, judge: impl Fn() -> bool) -> Result<(), &'static str> {
+    pub(super) fn keys_ok(&self, tab: u64, idle: Option<u32>, max: Option<u32>, judge: impl Fn() -> Option<KeysFor>) -> Result<KeysFor, &'static str> {
         let opened = self.live_grant(tab, idle, max)?;
         // A change of the sessions while it is judged (a dialog opening) makes that judgment
         // stale: it is judged again, twice at most, and a yes from before the change never lets
         // keys through nor stays for the next ones.
         let mut tries = 0;
-        let ok = loop {
+        let keys = loop {
             let (cached, epoch) = {
                 let state = self.state();
                 let grant = state.grant.as_ref().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
-                (grant.judged.filter(|(at, _)| at.elapsed() < Duration::from_millis(250)).map(|(_, ok)| ok), state.judge_epoch)
+                (grant.judged.clone().filter(|(at, _)| at.elapsed() < Duration::from_millis(250)).map(|(_, keys)| keys), state.judge_epoch)
             };
-            let ok = match cached {
-                Some(ok) => ok,
+            let fresh_look = cached.is_none();
+            let keys = match cached {
+                Some(keys) => keys,
                 None => judge(),
             };
             // The grant may have ended while it was judged: the keys go nowhere then.
@@ -482,10 +484,10 @@ impl Conn {
             let fresh = state.judge_epoch == epoch;
             let grant = state.grant.as_mut().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
             if fresh {
-                if cached.is_none() {
-                    grant.judged = Some((Instant::now(), ok));
+                if fresh_look {
+                    grant.judged = Some((Instant::now(), keys.clone()));
                 }
-                break ok;
+                break keys;
             }
             grant.judged = None;
             tries += 1;
@@ -495,11 +497,9 @@ impl Conn {
         };
         let mut state = self.state();
         let grant = state.grant.as_mut().filter(|grant| grant.tab == tab && grant.opened == opened).ok_or("grant")?;
-        if !ok {
-            return Err("refused");
-        }
+        let keys = keys.ok_or("refused")?;
         grant.last = Instant::now();
-        Ok(())
+        Ok(keys)
     }
 
     /// The sessions' state changed: no judgment of before stands.
@@ -1362,14 +1362,14 @@ pub(super) mod tests {
         let judged = Cell::new(0);
         let yes = || {
             judged.set(judged.get() + 1);
-            true
+            Some(KeysFor::Tab)
         };
-        assert_eq!(conn.keys_ok(5, None, None, yes), Ok(()));
-        assert_eq!(conn.keys_ok(5, None, None, yes), Ok(()));
+        assert_eq!(conn.keys_ok(5, None, None, yes), Ok(KeysFor::Tab));
+        assert_eq!(conn.keys_ok(5, None, None, yes), Ok(KeysFor::Tab));
         assert_eq!(judged.get(), 1, "a yes stands a quarter second");
         // The sessions' state changed (a dialog may have opened): judged again.
         conn.forget_judged();
-        assert_eq!(conn.keys_ok(5, None, None, || false), Err("refused"));
+        assert_eq!(conn.keys_ok(5, None, None, || None), Err("refused"));
         // A yes judged while the sessions changed (a dialog opening as it was read) lets nothing
         // through and stays for no later keys.
         conn.forget_judged();
@@ -1378,7 +1378,7 @@ pub(super) mod tests {
             conn.keys_ok(5, None, None, || {
                 racing.set(racing.get() + 1);
                 conn.forget_judged();
-                true
+                Some(KeysFor::Tab)
             }),
             Err("refused")
         );
@@ -1387,7 +1387,7 @@ pub(super) mod tests {
         // A chat's message under the grant judges nothing and leaves no yes for keys behind it.
         conn.forget_judged();
         assert_eq!(conn.grant_holds(5, None, None), Ok(()));
-        assert_eq!(conn.keys_ok(5, None, None, || false), Err("refused"));
+        assert_eq!(conn.keys_ok(5, None, None, || None), Err("refused"));
         // Refused keys don't keep the grant awake: idle for 6 minutes of a 5-minute grant, it is
         // over at the next key, whatever the view's loop has seen.
         conn.state().grant.as_mut().unwrap().last = Instant::now() - Duration::from_secs(6 * 60);

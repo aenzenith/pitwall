@@ -21,7 +21,7 @@ use crate::diag::Trace;
 use crate::ledger::{self, Answer, Ledger, Seen};
 use crate::link::{Link, Listener, Wire};
 use crate::meta::{self, Meta};
-use crate::proto::{self, Bad, Ctl, ExitInfo, Intent, Kind, State};
+use crate::proto::{self, Bad, Ctl, ExitInfo, Intent, Kind, Owner, State};
 use crate::screen::Model;
 use crate::status::{self, Piece, Status};
 use crate::wire::{self, Dir, Line, Msg};
@@ -69,6 +69,11 @@ const FENCED_KEPT: usize = 64;
 const INPUT_CAP: usize = 16 << 20;
 /// A terminal's input is written in steps of this, its controller checked before each.
 const INPUT_STEP: usize = 4096;
+/// An input with an owner (`Owner`) goes in steps of this, its owner looked at before each, so that
+/// a write that waits for a program that reads nothing holds little; and how long each look waits
+/// for room.
+const OWNED_STEP: usize = 256;
+const ROOM_WAIT: Duration = Duration::from_millis(10);
 /// The most a handshake's message holds.
 const HELLO_CAP: usize = 64 << 10;
 const HISTORY_MAX: usize = 10_000;
@@ -300,7 +305,7 @@ type Source = Box<dyn Read + Send>;
 type Task = Box<dyn FnOnce() + Send>;
 
 enum Job {
-    /// A client's input, written once its epoch still holds.
+    /// A client's input, written once its epoch still holds. A terminal's `note` is its `Owner`.
     Data { epoch: u64, cid: u64, op: u64, bytes: Vec<u8>, note: Option<Vec<u8>> },
     /// The holder's own answer to a query.
     Raw(Vec<u8>),
@@ -312,7 +317,7 @@ struct Inner {
     spawn: Option<Spawn>,
     pid: Option<u32>,
     tree: Option<Arc<Tree>>,
-    pty: Option<Box<dyn PtyControl>>,
+    pty: Option<Arc<dyn PtyControl>>,
     input: Option<mpsc::Sender<Job>>,
     exit: Option<ExitInfo>,
     exited_at: Option<Instant>,
@@ -985,7 +990,6 @@ fn input(shared: &Arc<Shared>, me: &Attached, op: u64, bytes: Vec<u8>, note: Opt
         return;
     }
     let pipe = shared.cfg.kind == Kind::Pipe;
-    let note = note.filter(|_| pipe);
     let hash = ledger::hash(&[b"input", &bytes, &[note.is_some() as u8], note.as_deref().unwrap_or_default()]);
     if !begin(shared, &mut inner, me, op, hash, false) {
         return;
@@ -995,6 +999,9 @@ fn input(shared: &Arc<Shared>, me: &Attached, op: u64, bytes: Vec<u8>, note: Opt
     }
     if note.as_ref().is_some_and(|note| note.len() > wire::NOTE_CAP) {
         return answer(shared, &mut inner, me.epoch, me.cid, op, Err("too-large".into()));
+    }
+    if !pipe && note.as_ref().is_some_and(|note| serde_json::from_slice::<Owner>(note).is_err()) {
+        return answer(shared, &mut inner, me.epoch, me.cid, op, Err("malformed".into()));
     }
     if pipe && bytes.contains(&b'\n') {
         return answer(shared, &mut inner, me.epoch, me.cid, op, Err("malformed".into()));
@@ -1377,7 +1384,7 @@ fn start_child(shared: &Arc<Shared>, inner: &mut Inner) -> Result<Value, String>
     };
     let Started { pid, tree, sink, readers, pty } = started;
     let (tx, rx) = mpsc::channel::<Job>();
-    inner.pty = pty;
+    inner.pty = pty.map(Arc::from);
     inner.pid = Some(pid);
     inner.tree = Some(Arc::clone(&tree));
     inner.input = Some(tx);
@@ -1676,6 +1683,8 @@ fn input_thread(shared: Arc<Shared>, rx: mpsc::Receiver<Job>, sink: Box<dyn Writ
                 answer(&shared, &mut inner, epoch, cid, op, Ok(json!({})));
             }
             Job::Data { epoch, cid, op, mut bytes, note } => {
+                // Checked as it came in (`input`).
+                let owner = note.as_deref().filter(|_| !pipe).and_then(|note| serde_json::from_slice::<Owner>(note).ok());
                 let seq = {
                     let mut inner = shared.lock();
                     inner.queued_in -= bytes.len() + note.as_ref().map_or(0, Vec::len);
@@ -1703,10 +1712,11 @@ fn input_thread(shared: Arc<Shared>, rx: mpsc::Receiver<Job>, sink: Box<dyn Writ
                 }
                 // A chat's line, once begun, goes whole: half a line would be the child's to
                 // misread. A terminal's input stops at the step a takeover came before.
-                let (written, whole) = match sink.as_mut() {
-                    Some(sink) if pipe => write_counting(sink.as_mut(), &bytes),
-                    Some(sink) => write_steps(&shared, epoch, sink.as_mut(), &bytes),
-                    None => (0, false),
+                let (written, whole) = match (sink.as_mut(), owner.as_ref()) {
+                    (Some(sink), Some(owner)) => write_owned(&shared, epoch, sink.as_mut(), &bytes, owner),
+                    (Some(sink), None) if pipe => write_counting(sink.as_mut(), &bytes),
+                    (Some(sink), None) => write_steps(&shared, epoch, sink.as_mut(), &bytes),
+                    (None, _) => (0, false),
                 };
                 let mut inner = shared.lock();
                 inner.stats.bytes_in += written as u64;
@@ -1741,6 +1751,59 @@ fn write_steps(shared: &Shared, epoch: u64, sink: &mut (dyn Write + Send), bytes
         }
     }
     (done, true)
+}
+
+/// `write_steps` for an input meant for `owner` alone: once another program holds the terminal
+/// (its shell again) the rest is dropped, and what of it the terminal still held unread with it. A
+/// terminal that takes nothing more is waited for here, not in a write, so that no step still
+/// waiting as its owner ends goes to the shell.
+fn write_owned(shared: &Shared, epoch: u64, sink: &mut (dyn Write + Send), bytes: &[u8], owner: &Owner) -> (usize, bool) {
+    let mut done = 0;
+    let mut waited = false;
+    for step in bytes.chunks(OWNED_STEP) {
+        loop {
+            let pty = {
+                let inner = shared.lock();
+                if inner.fenced.contains(&epoch) {
+                    return (done, false);
+                }
+                inner.pty.clone()
+            };
+            let Some(pty) = pty else {
+                return (done, false);
+            };
+            if !owns_terminal(pty.as_ref(), owner) {
+                if done > 0 || waited {
+                    pty.drop_unread();
+                }
+                shared.lock().trace.note("not-its-owner", done as u64);
+                return (done, false);
+            }
+            if pty.room(ROOM_WAIT) {
+                break;
+            }
+            waited = true;
+        }
+        let (written, whole) = write_counting(sink, step);
+        done += written;
+        if !whole {
+            return (done, false);
+        }
+    }
+    (done, true)
+}
+
+/// Whether `owner` still holds the terminal; can't be told: not.
+#[cfg(unix)]
+fn owns_terminal(pty: &dyn PtyControl, owner: &Owner) -> bool {
+    pty.foreground().and_then(|group| u32::try_from(group).ok()) == Some(owner.pid)
+}
+
+/// Windows has no foreground group: the shell waits for the program it started, so it takes the
+/// input once that very process ended.
+#[cfg(not(unix))]
+fn owns_terminal(_pty: &dyn PtyControl, owner: &Owner) -> bool {
+    owner.stamp.is_some() && meta::stamp(owner.pid).ok().flatten() == owner.stamp
 }
 
 /// Writes all it can: how many bytes went, and whether all did.

@@ -6,6 +6,7 @@
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 
+use pitwall_hold::proto::Owner;
 use portable_pty::CommandBuilder;
 use serde::Deserialize;
 
@@ -1404,20 +1405,30 @@ impl Core {
     }
 
     pub fn write_terminal(&self, id: u64, data: &str) {
+        self.write_terminal_for(id, data, None);
+    }
+
+    /// `write_terminal`, for `owner` alone when there is one: once its agent no longer holds the
+    /// terminal, what still waits is dropped, never its shell's.
+    pub(super) fn write_terminal_for(&self, id: u64, data: &str, owner: Option<Owner>) {
         // A tab whose session rests holds what is typed for it, and wakes it (`rest.rs`).
         if self.rest_typed(id, data) {
             return;
         }
         self.first_keys(id, data);
-        self.tab_input(id, data);
+        self.tab_input_for(id, data, owner);
     }
 
     /// `data` into tab `id`'s input as it stands, resting or not (`write_terminal` looks first).
     pub(super) fn tab_input(&self, id: u64, data: &str) {
+        self.tab_input_for(id, data, None);
+    }
+
+    pub(super) fn tab_input_for(&self, id: u64, data: &str, owner: Option<Owner>) {
         let shifts = data.contains("\x1b[Z") && self.lock().terminal_list.iter().any(|view| view.id == id && Agent::of_tab(&view.kind) == Some(Agent::Antigravity));
         if let Some(session) = self.terminal_sessions().get_mut(&id) {
             session.shifted |= shifts;
-            let _ = session.input.send(data.to_string());
+            let _ = session.input.send_for(data.to_string(), owner);
         }
     }
 
@@ -1911,14 +1922,19 @@ fn refused_exit(failed: bool, code: Option<u32>, age: Duration) -> bool {
 /// that lets the holder run on first waits for it (`Held::leave`).
 #[derive(Clone)]
 pub(super) struct Input {
-    tx: mpsc::Sender<String>,
+    tx: mpsc::Sender<(String, Option<Owner>)>,
     held: Arc<Held>,
 }
 
 impl Input {
-    pub(super) fn send(&self, data: String) -> Result<(), mpsc::SendError<String>> {
+    pub(super) fn send(&self, data: String) -> Result<(), ()> {
+        self.send_for(data, None)
+    }
+
+    /// `send`, for `owner` alone when there is one (`Held::write_for`).
+    fn send_for(&self, data: String, owner: Option<Owner>) -> Result<(), ()> {
         self.held.queued.fetch_add(1, Ordering::SeqCst);
-        self.tx.send(data).inspect_err(|_| {
+        self.tx.send((data, owner)).map_err(|_| {
             self.held.queued.fetch_sub(1, Ordering::SeqCst);
         })
     }
@@ -1928,11 +1944,14 @@ impl Input {
 /// taken before the next), one reads what the holder sends (`read_held`) from output seq `from`
 /// on. Where what is typed goes.
 fn held_io(held: &Arc<Held>, events: mpsc::Receiver<hold::Event>, output: mpsc::Sender<Pty>, from: u64, refusal: Option<Instant>) -> Input {
-    let (tx, typed) = mpsc::channel::<String>();
+    let (tx, typed) = mpsc::channel::<(String, Option<Owner>)>();
     let writer = Arc::clone(held);
     thread::spawn(move || {
-        for data in typed {
-            let taken = writer.write(data.as_bytes());
+        for (data, owner) in typed {
+            let taken = match owner {
+                Some(owner) => writer.write_for(data.as_bytes(), &owner),
+                None => writer.write(data.as_bytes()),
+            };
             writer.queued.fetch_sub(1, Ordering::SeqCst);
             if !taken {
                 // The holder takes no more: what still waits is lost with it, and no quit waits for it.

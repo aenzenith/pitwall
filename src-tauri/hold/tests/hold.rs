@@ -487,3 +487,61 @@ fn a_chat_outlives_the_connection_that_started_it() {
     wait_ended(&held.handle);
 }
 
+
+/// A shell with a program in front of it that reads nothing and then ends, `keys` waiting for it,
+/// with `owned` its group's; whether a command in them ran in the shell.
+fn keys_past_a_programs_end(owned: bool) -> (Value, bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let held = hold(Kind::Pty, &["/bin/sh", "-i"]);
+    let (client, events) = attach(&held, 71, false).unwrap();
+    start(&client);
+    client.input(format!("cd '{}'\r", dir.path().display()).as_bytes(), None, WAIT).unwrap();
+    client.input(b"sh -c 'stty raw -echo; echo up-$((40+2)); sleep 2; stty sane'\r", None, WAIT).unwrap();
+    output_until(&events, "up-42");
+    let shell = pitwall_hold::meta::list(&held.boot.dir)[0].child.unwrap();
+    // The program under the shell: a group of its own.
+    let ps = std::process::Command::new("ps").args(["-o", "tpgid=", "-p", &shell.to_string()]).output().unwrap();
+    let group: u32 = String::from_utf8_lossy(&ps.stdout).trim().parse().unwrap();
+    assert_ne!(group, shell);
+    let owner = serde_json::to_vec(&json!({ "pid": group })).unwrap();
+    let keys = format!("{}\rtouch leaked\r", ":\r".repeat(4000));
+    let done = client.input(keys.as_bytes(), owned.then_some(owner.as_slice()), WAIT * 3).unwrap();
+    client.input(b"\rtouch mine\r", None, WAIT).unwrap();
+    let deadline = Instant::now() + WAIT * 2;
+    while !dir.path().join("mine").exists() {
+        assert!(Instant::now() < deadline, "the shell takes no more input");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    client.call(|op| Ctl::Kill { op, grace_ms: 200 }, WAIT).unwrap();
+    (done, dir.path().join("leaked").exists())
+}
+
+// Keys for a program that ended while they waited never run in its shell; without their owner
+// they do, as anything typed into a terminal does.
+#[test]
+fn input_with_an_owner_goes_to_no_other_program() {
+    let (done, leaked) = keys_past_a_programs_end(false);
+    assert!(done["whole"] == true && leaked, "the stand-in proves nothing: {done}");
+    let (done, leaked) = keys_past_a_programs_end(true);
+    assert!(!leaked, "keys ran in the shell: {done}");
+    assert_eq!(done["whole"], false);
+}
+
+// An owner that still holds the terminal gets all of a paste larger than the terminal's queue,
+// however late it reads, and one that isn't there gets nothing.
+#[test]
+fn input_reaches_the_owner_it_names_whole() {
+    let held = hold(Kind::Pty, &["/bin/sh", "-c", "stty raw -echo; echo up-$((40+2)); sleep 1; head -c 20000 | cksum; sleep 5"]);
+    let (client, events) = attach(&held, 72, false).unwrap();
+    start(&client);
+    output_until(&events, "up-42");
+    let child = pitwall_hold::meta::list(&held.boot.dir)[0].child.unwrap();
+    let nobody = serde_json::to_vec(&json!({ "pid": 1 })).unwrap();
+    assert_eq!(client.input(b"lost", Some(&nobody), WAIT).unwrap()["written"], 0);
+    let owner = serde_json::to_vec(&json!({ "pid": child })).unwrap();
+    assert_eq!(client.input("p".repeat(20000).as_bytes(), Some(&owner), WAIT).unwrap()["whole"], true);
+    let cksum = std::process::Command::new("sh").args(["-c", "head -c 20000 /dev/zero | tr '\\0' p | cksum"]).output().unwrap();
+    output_until(&events, String::from_utf8_lossy(&cksum.stdout).split(' ').next().unwrap());
+    assert_eq!(client.input(b"x", Some(b"not json"), WAIT), Err(CallError::Failed("malformed".into())));
+    client.call(|op| Ctl::Kill { op, grace_ms: 200 }, WAIT).unwrap();
+}

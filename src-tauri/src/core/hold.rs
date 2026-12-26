@@ -34,7 +34,7 @@ use pitwall_hold::child::Spawn;
 use pitwall_hold::client::{self, CallError, Client, ConnectError, Hello};
 use pitwall_hold::launch::{self, Boot};
 use pitwall_hold::meta::{self, Life, Meta};
-use pitwall_hold::proto::{self, Intent, State};
+use pitwall_hold::proto::{self, Intent, Owner, State};
 
 pub(super) use pitwall_hold::client::Event;
 pub(super) use pitwall_hold::proto::{Ctl, Kind};
@@ -58,6 +58,8 @@ const GONE_WAIT: Duration = Duration::from_secs(8);
 const START_WAIT: Duration = Duration::from_secs(10);
 /// What is typed goes in pieces of at most this, each waited for.
 const INPUT_PIECE: usize = 1 << 20;
+/// `Held::write_for` with a holder that doesn't look at an input's owner itself.
+const OWNED_PIECE: usize = 256;
 const INPUT_WAIT: Duration = Duration::from_secs(30);
 const FULL_RETRY: Duration = Duration::from_millis(50);
 /// How long a quit waits for a holder to take its intent and let go, or to end its child.
@@ -741,6 +743,17 @@ fn kill_holder(meta: &Meta) -> bool {
     }
 }
 
+/// Whether `owner` holds the terminal of shell `child`; can't be told: not.
+fn holds_terminal(child: u32, owner: &Owner) -> bool {
+    #[cfg(unix)]
+    return crate::process::terminal_group(child) == Some(owner.pid);
+    #[cfg(not(unix))]
+    {
+        let _ = child;
+        owner.stamp.is_some() && meta::stamp(owner.pid).ok().flatten() == owner.stamp
+    }
+}
+
 impl Held {
     pub(super) fn resize(&self, cols: u16, rows: u16) {
         let (cols, rows) = fit(cols, rows);
@@ -751,10 +764,32 @@ impl Held {
     /// and while the holder's input is full it tries again, so nothing typed is lost. False once
     /// the holder takes no more (the child ended, the connection went).
     pub(super) fn write(&self, bytes: &[u8]) -> bool {
+        self.write_piece(bytes, None)
+    }
+
+    /// `write`, for the program that holds the terminal as `owner` says: what still waits once
+    /// another does (its shell again) is dropped (the `owned-input` feature). With a holder of
+    /// before the feature it is looked at here, before each short piece.
+    pub(super) fn write_for(&self, bytes: &[u8], owner: &Owner) -> bool {
+        if self.client.welcome.features.iter().any(|feature| feature == "owned-input") {
+            return serde_json::to_vec(owner).is_ok_and(|note| self.write_piece(bytes, Some(&note)));
+        }
+        for piece in bytes.chunks(OWNED_PIECE) {
+            if !self.child.is_some_and(|child| holds_terminal(child, owner)) {
+                return true;
+            }
+            if !self.write_piece(piece, None) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn write_piece(&self, bytes: &[u8], note: Option<&[u8]>) -> bool {
         for piece in bytes.chunks(INPUT_PIECE) {
             let op = self.client.op();
             loop {
-                match self.client.input_op(op, piece, None, INPUT_WAIT) {
+                match self.client.input_op(op, piece, note, INPUT_WAIT) {
                     Ok(_) => break,
                     // Not taken: the same op goes again later.
                     Err(CallError::Failed(code)) if code == "full" => thread::sleep(FULL_RETRY),
