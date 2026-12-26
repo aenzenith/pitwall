@@ -701,6 +701,9 @@ struct HookSession {
     asker: Option<String>,
     /// The open permission dialog's tool.
     tool: Option<String>,
+    /// When the turn ended after which a permission prompt was told of by `Notification` alone: an
+    /// offer over the input of a session that is idle, no wait (`state`).
+    over: Option<u64>,
     /// Subagents started and not stopped yet, with when each started (`SubagentStart`). A
     /// background one goes on after the turn's `Stop`.
     helping: HashMap<String, u64>,
@@ -719,6 +722,7 @@ impl HookSession {
             busy: HashSet::new(),
             asker: None,
             tool: None,
+            over: None,
             helping: HashMap::new(),
         }
     }
@@ -808,6 +812,9 @@ impl HookSession {
             if matches!(phase, HookPhase::Idle | HookPhase::Ended) {
                 self.helping.clear();
             }
+            self.over = (event.event == "Notification" && phase == HookPhase::Waiting(TurnKind::Permission))
+                .then(|| if self.phase == HookPhase::Waiting(TurnKind::Finished) { Some(self.since) } else { self.over })
+                .flatten();
             if phase != HookPhase::Waiting(TurnKind::Permission) {
                 self.busy.clear();
                 self.asker = None;
@@ -841,6 +848,15 @@ impl HookSession {
         // Idle to Claude Code: no subagent that started before is at work (its stop went unheard).
         if let (false, Some(idle)) = (busy, idle) {
             self.helping.retain(|_, started| *started > idle);
+        }
+        // Its turn was over and Claude Code calls it idle: no dialog is up (that is `waiting`, a
+        // background subagent's too). What it told of is an offer drawn over the input, which
+        // stays open (`sandbox.filesystem.ask`, 2.1.354 on): the turn stays finished.
+        if let (Some(over), false, true) = (self.over, busy, idle.is_some()) {
+            self.phase = HookPhase::Waiting(TurnKind::Finished);
+            self.since = over;
+            self.over = None;
+            self.busy.clear();
         }
         let under_way = matches!(self.phase, HookPhase::Working | HookPhase::Waiting(TurnKind::Permission | TurnKind::Asking));
         if let (true, false, Some(idle)) = (under_way, busy, idle) {
@@ -2038,6 +2054,41 @@ mod tests {
         assert_eq!(phase, SessionPhase::Idle, "gone, and its older turn in the log doesn't come back");
         assert!(result.waiting.is_empty() && result.working.is_empty());
         assert_eq!(fs::read_dir(&events).unwrap().count(), 0, "applied events are deleted");
+    }
+
+    /// The sandbox's offer (`sandbox.filesystem.ask`, Claude Code 2.1.354 on), as seen live: 7 s
+    /// after the turn's `Stop` a `permission_prompt` comes while Claude Code calls the session idle
+    /// and its input stays open. Read as a dialog it waited until the next prompt, and no message
+    /// could be sent. A background subagent's dialog after the `Stop` (`waiting`) still waits.
+    #[test]
+    fn an_offer_after_the_turn_leaves_it_finished() {
+        let tmp = tempfile::tempdir().unwrap();
+        let registry = tmp.path().join("registry");
+        let events = registry.join("claude-events");
+        let project = "/Users/me/projects/paddock";
+        fs::create_dir_all(&events).unwrap();
+        fs::write(registry.join("claude-seen.json"), r#"{"since":0,"paths":{}}"#).unwrap();
+        let base = SystemTime::now() - std::time::Duration::from_secs(60);
+        let at = |seconds: u64| base + std::time::Duration::from_secs(seconds);
+        for idle in [true, false] {
+            let mut watch = ClaudeWatch::new(tmp.path().join("claude"), &registry);
+            let paths = vec![project.to_string()];
+            let mut last = None;
+            for (seconds, event) in [(1, "event=UserPromptSubmit"), (20, "event=Stop"), (27, "event=Notification\nnotification_type=permission_prompt")] {
+                if seconds == 20 && idle {
+                    watch.set_idle(HashMap::from([("s1".to_string(), system_ms(at(20)))]));
+                }
+                let file = events.join(format!("{seconds}.event"));
+                fs::write(&file, format!("{event}\nsession_id=s1\ncwd={project}\n")).unwrap();
+                File::options().write(true).open(&file).unwrap().set_modified(at(seconds)).unwrap();
+                last = watch.scan(&paths).sessions.into_iter().find(|session| session.id == "s1").and_then(|session| session.turn);
+            }
+            let kind = if idle { TurnKind::Finished } else { TurnKind::Permission };
+            assert_eq!(last.map(|turn| turn.kind), Some(kind), "idle: {idle}");
+            if idle {
+                assert_eq!(last.map(|turn| turn.at), Some(system_ms(at(20))));
+            }
+        }
     }
 
     /// A permission dialog waits from the moment it opens, with its tool's name; only the
