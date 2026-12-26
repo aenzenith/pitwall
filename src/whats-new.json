@@ -21,6 +21,27 @@
         "ja": "作業を終えたClaudeがサンドボックスにフォルダを開く提案をすると、許可待ちと見なされ返信できませんでした。今は完了と表示され、メッセージを送れます。",
         "zh-Hans": "Claude 完成后提议向沙盒开放文件夹时，Pitwall 曾把它当成许可请求，让你无法回复。现在会显示为已完成，也能正常收到消息。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Codex's old chat keeps showing after /new",
+        "tr": "/new sonrası çalışan Codex'in bitmiş görünmesi düzeltildi",
+        "de": "Codex' alter Chat bleibt nach /new sichtbar",
+        "es": "El chat anterior de Codex sigue visible tras /new",
+        "ru": "Прежний чат Codex остаётся виден после /new",
+        "ja": "/new のあとも前のCodexチャットが表示されます",
+        "zh-Hans": "执行 /new 后仍会显示 Codex 之前的对话"
+      },
+      "body": {
+        "en": "Start a new chat with /new while Codex is at work, and the one still running shows as working until it's done.",
+        "tr": "Codex çalışırken /new ile yeni sohbet açınca arkada süren eski iş de bitene kadar çalışıyor görünüyor.",
+        "de": "Startest du mit /new einen neuen Chat, während Codex arbeitet, wird der laufende bis zum Ende als aktiv angezeigt.",
+        "es": "Si abres un chat nuevo con /new mientras Codex trabaja, el que sigue en marcha aparece trabajando hasta que acaba.",
+        "ru": "Если начать новый чат через /new, пока Codex работает, прежний будет показан работающим, пока не закончит.",
+        "ja": "Codexの作業中に /new で新しいチャットを始めても、動いているほうは終わるまで作業中と表示されます。",
+        "zh-Hans": "在 Codex 工作时用 /new 开启新对话，仍在运行的那个会一直显示为工作中，直到完成。"
+      }
     }
   ]
 }

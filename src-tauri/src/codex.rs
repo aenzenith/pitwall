@@ -1172,6 +1172,9 @@ pub struct Tied {
     pub started: Option<u64>,
     /// It runs in VS Code (its rollout's source).
     pub vscode: bool,
+    /// Its turn is under way: from Codex 0.180.0 on `/new` and `/resume` leave one running in the
+    /// same process.
+    pub open: bool,
 }
 
 pub struct CodexWatch {
@@ -1749,18 +1752,28 @@ impl CodexWatch {
             self.rollouts.values().filter_map(|rollout| rollout.meta.as_ref()).filter(|meta| meta.interactive()).flat_map(|meta| [(meta.id.as_str(), meta)].into_iter().chain(meta.session_id.as_deref().map(|session| (session, meta)))).collect();
         // `exec` runs and the like are no sessions, here as in `evaluate`.
         let excluded: HashSet<&str> = self.rollouts.values().filter_map(|rollout| rollout.meta.as_ref()).filter(|meta| !meta.interactive()).map(|meta| meta.id.as_str()).collect();
+        let turns: HashMap<&str, TurnLine> = self.rollouts.values().filter_map(|rollout| Some((rollout.meta.as_ref()?.id.as_str(), rollout.turn?))).collect();
         let mut tied: Vec<Tied> = self
             .hooked
             .iter()
             .filter(|(id, session)| session.phase != HookPhase::Ended && !excluded.contains(id.as_str()))
             .filter_map(|(id, session)| {
                 let meta = metas.get(id.as_str());
+                let turn = turns.get(meta.map_or(id.as_str(), |meta| meta.id.as_str()));
+                // As `evaluate` weighs it: the rollout decides once it is past the hook's word.
+                let open = match session.phase {
+                    HookPhase::Working => !turn.is_some_and(|turn| matches!(turn.mark, Mark::Complete | Mark::Aborted) && turn.at > session.last),
+                    HookPhase::Waiting(kind) => kind != TurnKind::Finished,
+                    HookPhase::Log => turn.is_some_and(|turn| turn.mark == Mark::Started),
+                    HookPhase::Idle | HookPhase::Interrupted | HookPhase::Ended => false,
+                };
                 Some(Tied {
                     id: meta.map_or_else(|| id.clone(), |meta| meta.id.clone()),
                     ppid: session.ppid?,
                     cwd: session.cwd.clone().or_else(|| meta.and_then(|meta| meta.cwd.clone())),
                     started: session.started.or_else(|| meta.and_then(|meta| meta.started)),
                     vscode: meta.is_some_and(|meta| matches!(&meta.source, Source::Missing) || meta.source == Source::Named("vscode".into())),
+                    open,
                 })
             })
             .collect();

@@ -286,6 +286,8 @@ impl Core {
         // Claude Code's own word for where each of them stands, as of now: a wait right after a
         // message would end on the `idle` of before it.
         let mut statuses: HashMap<u64, String> = HashMap::new();
+        // The other sessions its process runs (a turn Codex's `/new` left behind).
+        let mut beside: HashMap<u64, Vec<String>> = HashMap::new();
         for agent in Agent::ALL {
             if terminals.is_empty() || !self.agent_on(agent) {
                 continue;
@@ -297,6 +299,7 @@ impl Core {
                 let own = tabs.iter().any(|view| view.id == tab && Agent::of_tab(&view.kind) == Some(agent));
                 if own || !runs.contains_key(&tab) {
                     runs.insert(tab, (agent, session.clone()));
+                    beside.insert(tab, crate::core::codex_state::beside(&running, session).cloned().collect());
                     let status = running.get(session).and_then(|run| agent.module().status_now(self, session, run));
                     match status {
                         Some(status) => statuses.insert(tab, status),
@@ -365,6 +368,8 @@ impl Core {
                     let (state, working, dialog) = agent_stand(agent, read_now.as_ref(), statuses.get(&view.id).map(String::as_str), word);
                     let state = if Agent::of_tab(&view.kind) == Some(agent) { state } else { format!("{} runs in it: {state}", agent.name()) };
                     let (asking, tool) = if dialog { (asking, tool) } else { (false, None) };
+                    let left = !working && !dialog && beside.get(&view.id).is_some_and(|others| others.iter().any(|id| state_now(agent, id).is_some_and(|read| read.turn_open)));
+                    let (state, working) = if left { (format!("{state}; a turn of an earlier session still runs in it"), true) } else { (state, working) };
                     return Seen { view, session: Some((agent, id)), state, busy: working || dialog, working, dialog, starting: false, asking, tool, ended: false };
                 }
                 let program = self.terminal_busy(view.id, &mut pass);

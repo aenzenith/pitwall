@@ -41,16 +41,24 @@ fn running_of(table: &HashMap<u32, ProcessInfo>, tied: &[Tied]) -> HashMap<Strin
         found.insert(tie.id.clone(), running);
     }
     // A Codex process that isn't the shared server (`codex app-server`, as `is_codex_daemon` in
-    // the radio tells it) runs one thread at a time: of those tied to it, the one started last
-    // (a `/clear`, `/new` or `/resume` starts its thread anew; the one it left tells no end).
+    // the radio tells it) shows one thread at a time: of those tied to it, the one started last
+    // (a `/clear`, `/new` or `/resume` starts its thread anew; the one it left tells no end), and
+    // any whose turn is under way, which `/new` and `/resume` leave running (Codex 0.180.0 on).
     let serves_many = |pid: u32| table.get(&pid).is_some_and(|process| process.line.split_whitespace().any(|word| word == "app-server"));
     let mut newest: HashMap<u32, Option<u64>> = HashMap::new();
     for running in found.values().filter(|running| !serves_many(running.pid)) {
         let top = newest.entry(running.pid).or_insert(running.started_at);
         *top = (*top).max(running.started_at);
     }
-    found.retain(|_, running| newest.get(&running.pid).is_none_or(|top| running.started_at == *top));
+    let open: HashSet<&str> = tied.iter().filter(|tie| tie.open).map(|tie| tie.id.as_str()).collect();
+    found.retain(|id, running| open.contains(id.as_str()) || newest.get(&running.pid).is_none_or(|top| running.started_at == *top));
     found
+}
+
+/// The other sessions of `running` that `session`'s process runs: turns a `/new` left behind.
+pub(super) fn beside<'a>(running: &'a HashMap<String, Running>, session: &'a str) -> impl Iterator<Item = &'a String> {
+    let pid = running.get(session).map(|run| run.pid);
+    running.iter().filter(move |(id, run)| id.as_str() != session && Some(run.pid) == pid).map(|(id, _)| id)
 }
 
 /// The `codex` process that runs in a tab whose shell is `shell`: the nearest to the shell of
@@ -492,6 +500,25 @@ mod tests {
     /// Every look into the Codex home under `root` (`codex::LOOKS`), from any test's thread.
     fn looks_under(root: &Path) -> Vec<PathBuf> {
         crate::codex::LOOKS.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).iter().filter(|path| path.starts_with(root)).cloned().collect()
+    }
+
+    /// `/new` while a turn runs (Codex 0.180.0 on) leaves the turn at work in the same process, as
+    /// seen live: its session keeps running until it ends, or its permission request would go
+    /// unheard and its tab's rest would cut it. One left idle still drops out.
+    #[test]
+    fn a_turn_left_behind_by_new_keeps_its_session_running() {
+        let process = |parent: u32, name: &str| ProcessInfo { parent, line: name.into(), name: name.into(), program: name.into() };
+        let table: HashMap<u32, ProcessInfo> = [(10, process(1, "zsh")), (20, process(10, "codex"))].into();
+        let tie = |id: &str, started: u64, open: bool| Tied { id: id.into(), ppid: 20, cwd: None, started: Some(started), vscode: false, open };
+        let runs = |tied: &[Tied]| {
+            let mut ids: Vec<String> = running_of(&table, tied).into_keys().collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(runs(&[tie("old", 1, true), tie("new", 2, false)]), ["new", "old"]);
+        assert_eq!(runs(&[tie("old", 1, false), tie("new", 2, true)]), ["new"]);
+        let running = running_of(&table, &[tie("old", 1, true), tie("new", 2, false)]);
+        assert_eq!(beside(&running, "new").collect::<Vec<_>>(), ["old"]);
     }
 
     /// A Codex model goes onto a command line only while Codex has it: what it last listed for the

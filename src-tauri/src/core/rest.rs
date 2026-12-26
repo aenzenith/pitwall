@@ -369,9 +369,11 @@ impl Core {
                 let own = table.get(&run.pid).is_some_and(|process| agent.module().is_own(process));
                 let head = head(&table, run, shell, agent).filter(|_| own);
                 let seen = scanned.get(session);
+                // A turn another session of its process still runs (Codex's `/new`) would end with it.
+                let beside = super::codex_state::beside(&running, session).any(|other| scanned.get(other).is_none_or(|seen| seen.0 != SessionPhase::Idle || seen.4));
                 let weighed = Weighed {
                     agent,
-                    kept: shifted.contains(&tab) || said_busy.contains(&tab) || goes_on.contains(session),
+                    kept: beside || shifted.contains(&tab) || said_busy.contains(&tab) || goes_on.contains(session),
                     carded: carded_sessions.contains(session) || carded_tabs.contains(&tab),
                     under_shell: head.is_some(),
                     status: run.status.as_deref(),
