@@ -155,6 +155,7 @@ function openHost(): void {
 </template>
 
 <style scoped src="./detail.css"></style>
+<style scoped src="../board/reset.css"></style>
 <style scoped>
 .state-dot {
   width: 8px;
