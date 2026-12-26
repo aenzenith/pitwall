@@ -185,11 +185,12 @@ impl Core {
         let text = message(text).unwrap_or_default();
         let (kind, bytes) = board::decode_image(image)?;
         let result = |skipped, typed| Ok(SendResult { id, skipped, pasted: typed });
-        let judged = |mut reads: Reads| match self.judge(id, &mut reads) {
-            Ok(Way::Paste | Way::Chat) if !self.runs_only(id, wanted, &reads) => Err(SendSkip::Ended),
+        let judged = |reads: &mut Reads| match self.judge(id, reads) {
+            Ok(Way::Paste | Way::Chat) if !self.runs_only(id, wanted, reads) => Err(SendSkip::Ended),
             way => way,
         };
-        match judged(read()) {
+        let mut reads = read();
+        match judged(&mut reads) {
             Err(skip) => return result(Some(skip), false),
             Ok(Way::Lines) => return result(Some(SendSkip::Ended), false),
             Ok(Way::Chat) => {
@@ -199,14 +200,16 @@ impl Core {
             }
             Ok(Way::Paste) => {}
         }
-        let (_, files) = self.save_images(&[image.to_string()])?;
-        self.write_terminal(id, &format!("{}{}", prompt_images::pasted(wanted.0, &files), pasted(&text)));
+        let (dir, files) = self.save_images(&[image.to_string()])?;
+        if !self.write_agent(id, &format!("{}{}", prompt_images::pasted(wanted.0, &files), pasted(&text)), &reads) {
+            let _ = std::fs::remove_dir_all(dir);
+            return result(Some(SendSkip::Ended), false);
+        }
         thread::sleep(ENTER_AFTER);
-        match judged(read()) {
-            Ok(Way::Paste) => {
-                self.write_terminal(id, "\r");
-                result(None, false)
-            }
+        let mut reads = read();
+        match judged(&mut reads) {
+            Ok(Way::Paste) if self.write_agent(id, "\r", &reads) => result(None, false),
+            Ok(Way::Paste) => result(Some(SendSkip::Ended), true),
             // What was pasted waits in its input, its file with it.
             other => result(Some(other.err().unwrap_or(SendSkip::Unknown)), true),
         }
@@ -267,11 +270,11 @@ impl Core {
 
         for id in ids {
             let skipped = match self.judge(id, &mut reads) {
-                Ok(Way::Paste) => {
-                    self.write_terminal_for(id, &pasted(text), self.keys_for(id, &reads).and_then(KeysFor::owner));
+                Ok(Way::Paste) if self.write_agent(id, &pasted(text), &reads) => {
                     waiting.push(id);
                     None
                 }
+                Ok(Way::Paste) => Some(SendSkip::Ended),
                 Ok(Way::Lines) if !shells => Some(SendSkip::Ended),
                 Ok(Way::Lines) => {
                     self.write_terminal(id, &lines(text));
@@ -293,11 +296,14 @@ impl Core {
             let mut reads = read();
             for id in waiting {
                 match self.judge(id, &mut reads) {
-                    Ok(Way::Paste) => self.write_terminal_for(id, "\r", self.keys_for(id, &reads).and_then(KeysFor::owner)),
+                    Ok(Way::Paste) if self.write_agent(id, "\r", &reads) => {}
                     other => {
                         if let Some(result) = results.iter_mut().find(|result| result.id == id) {
                             result.pasted = true;
-                            result.skipped = Some(other.err().unwrap_or(SendSkip::Unknown));
+                            result.skipped = Some(match other {
+                                Ok(Way::Paste) => SendSkip::Ended,
+                                other => other.err().unwrap_or(SendSkip::Unknown),
+                            });
                         }
                     }
                 }
@@ -329,6 +335,16 @@ impl Core {
     pub(super) fn dialog_keys(self: &Arc<Self>, id: u64) -> Option<KeysFor> {
         let mut reads = self.reads_now();
         (self.judge(id, &mut reads) == Err(SendSkip::Dialog)).then(|| self.keys_for(id, &reads)).flatten()
+    }
+
+    /// `data` typed into tab `id` for the agent of `reads` that holds its terminal, and for nothing
+    /// else; false, nothing written, once its shell holds it again.
+    fn write_agent(&self, id: u64, data: &str, reads: &Reads) -> bool {
+        let Some(keys) = self.keys_for(id, reads) else {
+            return false;
+        };
+        self.write_terminal_for(id, data, keys.owner());
+        true
     }
 
     /// The agent of `reads` that holds tab `id`'s terminal: its process group in the foreground, or
