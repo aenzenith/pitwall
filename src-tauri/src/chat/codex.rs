@@ -1912,7 +1912,7 @@ impl Shim {
             }
             (_, None) => {
                 let mut next = VecDeque::from(waiting);
-                next.extend(self.later.drain(..));
+                next.append(&mut self.later);
                 self.go_on(next, out);
             }
             _ => {}
