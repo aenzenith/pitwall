@@ -22,7 +22,7 @@ use super::chat::ChatStood;
 use super::layout::SavedLayout;
 use super::reveal::{is_session_id, Opened};
 use super::shells::{shell_or_none, Shell};
-use super::terminal::{Launch, TAB_NAME_MAX};
+use super::terminal::{tab_sessions, Launch, TAB_NAME_MAX};
 use super::*;
 
 const FILE: &str = "restore.json";
@@ -311,16 +311,22 @@ impl Core {
         // Each tab's session, by the shell among the session's parents, and whether it is at work.
         // Claude's first: another agent's only in a tab Claude runs no session in.
         let mut sessions: HashMap<u64, (String, bool, Agent)> = HashMap::new();
+        let shells = self.terminal_shells();
+        let open: Vec<u64> = shells.iter().map(|(_, id, _)| *id).collect();
         for agent in Agent::ALL {
             let Some(running) = self.running_now(agent) else {
                 continue;
             };
             let at_work = agent.module().at_work(self, &running);
-            for (id, run) in running {
-                if let Some((terminal, _)) = self.pitwall_terminal(&run.lineage) {
-                    let busy = at_work.contains(&id);
-                    sessions.entry(terminal).or_insert((id, busy, agent));
-                }
+            // One process may hold several (a Codex after `/new`): the tab's is the one it shows,
+            // and it is at work while any of them is.
+            let busy: HashSet<u64> = running
+                .iter()
+                .filter(|(id, _)| at_work.contains(*id))
+                .filter_map(|(_, run)| Some(shells.iter().find(|(shell, ..)| run.lineage.contains(shell))?.1))
+                .collect();
+            for (terminal, (id, _)) in tab_sessions(&running, &shells, &open) {
+                sessions.entry(terminal).or_insert_with(|| (id.clone(), busy.contains(&terminal), agent));
             }
         }
         // Without a foreground group to ask, a shell with a child is running something.
