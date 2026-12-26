@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.52.0](https://github.com/aenzenith/pitwall/compare/v1.51.2...v1.52.0) (2026-12-26)
+
+
+### Features
+
+* **chat:** Antigravity joins the chat, and Codex's chat does more ([9631128](https://github.com/aenzenith/pitwall/commit/9631128ed53d45635b5270bb8c2edc7ac93850c1))
+* **overview:** Claude's question about a closed sandbox path is answered from the call ([8b3a800](https://github.com/aenzenith/pitwall/commit/8b3a8005755c16cdc6cb1b476fcb3456ac411e1d))
+
+
+### Bug Fixes
+
+* **chat:** a message sent to an agent never lands in the shell it left ([73ad290](https://github.com/aenzenith/pitwall/commit/73ad290f3d9e5a2bc7c7f8926e26403dd9070e65))
+* **claude:** a finished Claude no longer looks stuck on a permission ([2ce6e02](https://github.com/aenzenith/pitwall/commit/2ce6e0282c52f8c5ff8509e90a0c65efa8ac89ad))
+* **codex:** a tab comes back with the chat it showed after /new ([eb02279](https://github.com/aenzenith/pitwall/commit/eb0227908e8962874cb22660cc6f9a8e008f01ec))
+* **codex:** a turn left running by /new keeps its session at work ([bd1a384](https://github.com/aenzenith/pitwall/commit/bd1a3844e78e4ef0befd0189df64c3c3ab4da2b2))
+* **phone:** a key sent late from the phone never reaches the shell ([582f976](https://github.com/aenzenith/pitwall/commit/582f976f6811cd9063927450779bd134241432ae))
+* **phone:** keys for an agent that ended stay out of its shell on Linux too ([19477b0](https://github.com/aenzenith/pitwall/commit/19477b0641f49e0b4660f35c80999cc9cb16c527))
+
 ## [1.51.2](https://github.com/aenzenith/pitwall/compare/v1.51.1...v1.51.2) (2026-12-25)
 
 
