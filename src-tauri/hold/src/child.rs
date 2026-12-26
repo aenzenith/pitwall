@@ -69,6 +69,8 @@ fn bad_spawn(what: &str) -> io::Error {
 #[cfg(unix)]
 mod imp {
     use super::*;
+    #[cfg(target_os = "linux")]
+    use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -110,7 +112,10 @@ mod imp {
             };
             let mut poll = libc::pollfd { fd, events: libc::POLLOUT, revents: 0 };
             // SAFETY: one pollfd, on a descriptor that is open.
-            unsafe { libc::poll(&mut poll, 1, wait.as_millis() as libc::c_int) != 0 }
+            let takes = unsafe { libc::poll(&mut poll, 1, wait.as_millis() as libc::c_int) != 0 };
+            #[cfg(target_os = "linux")]
+            let takes = takes && linux_read_on(fd, wait);
+            takes
         }
 
         fn drop_unread(&self) {
@@ -124,8 +129,44 @@ mod imp {
                 libc::ioctl(fd, libc::TIOCFLUSH, &(1 as libc::c_int)); // FREAD
                 #[cfg(not(target_os = "macos"))]
                 libc::tcflush(fd, libc::TCOFLUSH);
+                // What the terminal took from there already lies in a queue only its own side drops.
+                #[cfg(target_os = "linux")]
+                if let Some(own) = own_side(fd) {
+                    libc::tcflush(own.as_raw_fd(), libc::TCIFLUSH);
+                }
             }
         }
+    }
+
+    /// A Linux terminal's master takes hundreds of KB nobody has read, so what waits is asked of
+    /// the terminal's own side: whether its programs read on, within `wait`. True where it can't be
+    /// told.
+    #[cfg(target_os = "linux")]
+    fn linux_read_on(master: std::os::fd::RawFd, wait: Duration) -> bool {
+        /// As much as macOS's own terminals hold.
+        const UNREAD: libc::c_int = 1024;
+        // The kernel hands what was written over to that side a moment later.
+        std::thread::sleep(Duration::from_millis(1));
+        let read_on = || {
+            let mut unread: libc::c_int = 0;
+            // SAFETY: writes one int, on a descriptor open through the call.
+            own_side(master).is_none_or(|own| unsafe { libc::ioctl(own.as_raw_fd(), libc::FIONREAD, &mut unread) } != 0 || unread < UNREAD)
+        };
+        if read_on() {
+            return true;
+        }
+        std::thread::sleep(wait);
+        read_on()
+    }
+
+    /// The terminal's own side, opened for one look and closed again: held open, it would keep the
+    /// master from hearing that the last program left.
+    #[cfg(target_os = "linux")]
+    fn own_side(master: std::os::fd::RawFd) -> Option<std::os::fd::OwnedFd> {
+        use std::os::fd::FromRawFd;
+        // SAFETY: the call returns a new descriptor, ours alone, or -1.
+        let fd = unsafe { libc::ioctl(master, libc::TIOCGPTPEER, libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC) };
+        (fd >= 0).then(|| unsafe { std::os::fd::OwnedFd::from_raw_fd(fd) })
     }
 
     pub fn spawn_pty(spawn: &Spawn) -> io::Result<PtyChild> {
