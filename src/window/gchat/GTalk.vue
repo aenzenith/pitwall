@@ -283,7 +283,7 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
         <template v-for="line in lines" :key="line.msg.name">
           <div v-if="line.day" class="day"><i data-h="rule"></i><span>{{ line.day }}</span><i data-h="rule"></i></div>
           <div v-if="line.fresh" class="day fresh" data-fresh><i data-h="rule" data-tone="claude"></i><span>{{ t("gchat.talk.new") }}</span></div>
-          <GMessage :msg="line.msg" :space="space" :cont="line.cont" :small="small" :acts="acts" :thread="line.thread" :loose="line.loose" @jump="jump" />
+          <GMessage :msg="line.msg" :space="space" :cont="line.cont" :small="small" sided :acts="acts" :thread="line.thread" :loose="line.loose" @jump="jump" />
         </template>
         <GSending v-for="each in waiting" :key="each.id" :out="each" :small="small" />
       </div>
@@ -310,13 +310,19 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
   min-height: 0;
   overflow: hidden auto;
 }
-/* Where a pane takes its whole place, it keeps its width as it gives that up (GChatView). */
-.mi,
+/* The messages, their days, an agent's ask and the box stand in one column in the middle.
+   Where a pane takes its whole place, it keeps its width as it gives that up (GChatView). */
+.tk {
+  --wide: max(100%, var(--held, 0px));
+}
 .cw {
+  width: min(var(--wide), 888px);
+  margin-left: max(0px, (var(--wide) - 888px) / 2);
+}
+.mi {
   min-width: var(--held, 0);
 }
-.strip,
-.asked {
+.strip {
   min-width: calc(var(--held, 0px) - 28px);
 }
 .mi {
@@ -345,6 +351,9 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
   color: var(--text-subtle);
 }
 .day {
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -392,7 +401,8 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
   flex-shrink: 0;
   max-height: 60%;
   overflow: auto;
-  margin: 2px 14px 10px;
+  width: min(var(--wide) - 28px, 860px);
+  margin: 2px 14px 10px max(14px, (var(--wide) - 860px) / 2);
 }
 /* The messages' lower edge: the way back to the end stands over its middle. */
 .foot {

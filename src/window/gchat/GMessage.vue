@@ -2,7 +2,7 @@
 // A message: who wrote it and when, what it answers, its words, pictures, files, a meeting, an app's
 // card, its reactions and its thread. Its buttons come with the pointer or the keyboard over it; its
 // menu with a right click too. A link opens in the browser at a click and nothing opens by itself.
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch, type CSSProperties } from "vue";
 
 import ContextMenu from "../../components/ContextMenu.vue";
 import Icon from "../../components/Icon.vue";
@@ -28,6 +28,8 @@ const props = defineProps<{
   /** Under the one before, by the same hand: no face, no name. */
   cont?: boolean;
   small?: boolean;
+  /** In a chat or a thread: the user's own on the right, everyone else's on the left. */
+  sided?: boolean;
   acts: PaneActs;
   /** Its thread: how many answers, the last one's moment, who wrote them, whether one is new. */
   thread?: { count: number; last: number; users: string[]; fresh: boolean } | null;
@@ -49,6 +51,30 @@ const open = computed(() => picking.value || !!menu.value?.open);
 function onFocusOut(event: FocusEvent): void {
   held.value = !!root.value?.contains(event.relatedTarget as Node | null);
 }
+
+/* In a chat its buttons stand beside its first plate, on the side the row leaves empty; where that is
+   too narrow for them they stand over its edge. */
+const bar = ref<HTMLElement | null>(null);
+const barAt = ref<CSSProperties>({});
+const barred = computed(() => !props.msg.deleted && !props.msg.private && (over.value || held.value || open.value));
+/** Between a plate and its buttons; the user's own later ones have their time there. */
+const GAP = 8;
+const TIME = 46;
+watch(
+  barred,
+  (on) => {
+    const row = root.value;
+    const plate = row?.querySelector(".mb :is(.bb, .shot, .file, .appc)")?.getBoundingClientRect();
+    if (!on || !props.sided || !row || !bar.value || !plate) return;
+    const box = row.getBoundingClientRect();
+    const room = (row.closest("[role=log]") ?? row).getBoundingClientRect();
+    const wide = bar.value.offsetWidth;
+    const left = props.msg.mine ? plate.left - (props.cont ? TIME : GAP) - wide : plate.right + GAP;
+    const fits = left >= room.left + GAP && left + wide <= room.right - GAP;
+    barAt.value = fits ? { left: `${left - box.left}px`, right: "auto", top: `${plate.top - box.top}px` } : {};
+  },
+  { flush: "post" },
+);
 
 const html = computed(() => (props.msg.text ? messageHtml(props.msg.text, namingOf(props.msg), props.find) : ""));
 const quoteLine = computed(() => (props.msg.quote ? plainWords(props.msg.quote.text, namingOf(props.msg)).replace(/\s+/g, " ") : ""));
@@ -155,7 +181,7 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
 </script>
 
 <template>
-  <article ref="root" :class="['m', { cont, small, open }]" :data-msg="msg.name" @contextmenu="onContext" @mouseenter="over = true" @mouseleave="over = false" @focusin="held = true" @focusout="onFocusOut">
+  <article ref="root" :class="['m', { cont, small, open, sided, mine: sided && msg.mine }]" :data-msg="msg.name" @contextmenu="onContext" @mouseenter="over = true" @mouseleave="over = false" @focusin="held = true" @focusout="onFocusOut">
     <span class="av"><GAva v-if="!cont" :user="msg.user" :size="small ? 26 : 32" /><time v-else>{{ clock(msg.at) }}</time></span>
     <div class="mb">
       <div v-if="!cont" class="mh">
@@ -169,12 +195,15 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
       <p v-if="msg.deleted" class="gone">{{ t("gchat.msg.gone") }}</p>
       <template v-else>
         <button v-if="loose && acts.thread" type="button" class="loose" @click="acts.thread(msg)"><Icon name="reply" :size="12" />{{ t("gchat.msg.loose") }}</button>
-        <button v-if="msg.quote" type="button" class="q" data-h="row" data-press data-state="off" data-tick="2" @click="emit('jump', msg.quote.name)">
-          <b>{{ msg.quote.from !== undefined ? (msg.quote.from ? t("gchat.msg.forwardedFrom", { chat: msg.quote.from }) : t("gchat.msg.forwarded")) : nameOf(msg.quote.user) }}</b>
-          <span>{{ quoteLine || (msg.quote.files ? t("gchat.msg.files", { count: msg.quote.files }) : "…") }}</span>
-        </button>
-        <!-- eslint-disable-next-line vue/no-v-html -- cleaned with DOMPurify (lib/gchat/text) -->
-        <div v-if="html" class="mt" @click="onClick" v-html="html"></div>
+        <div v-if="msg.quote || html" class="bb" :data-h="sided ? 'card' : undefined" :data-primary="sided && msg.mine ? '' : undefined" data-cut="7">
+          <time v-if="sided && msg.mine && cont" class="bt">{{ clock(msg.at) }}</time>
+          <button v-if="msg.quote" type="button" class="q" data-h="row" data-press data-state="off" data-tick="2" @click="emit('jump', msg.quote.name)">
+            <b>{{ msg.quote.from !== undefined ? (msg.quote.from ? t("gchat.msg.forwardedFrom", { chat: msg.quote.from }) : t("gchat.msg.forwarded")) : nameOf(msg.quote.user) }}</b>
+            <span>{{ quoteLine || (msg.quote.files ? t("gchat.msg.files", { count: msg.quote.files }) : "…") }}</span>
+          </button>
+          <!-- eslint-disable-next-line vue/no-v-html -- cleaned with DOMPurify (lib/gchat/text) -->
+          <div v-if="html" class="mt" @click="onClick" v-html="html"></div>
+        </div>
         <div v-if="shown" :class="['shots', { many: shown > 1 }]">
           <button v-for="file in shots" :key="file.at" type="button" class="shot" data-h="card" data-press data-cut="6" :title="file.name" :aria-label="file.name" @click="pictures[`f${file.at}`] === null ? save(file.at) : zoom($event)">
             <img v-if="pictures[`f${file.at}`]" :src="pictures[`f${file.at}`] ?? ''" :alt="file.name" data-shot draggable="false" />
@@ -221,7 +250,7 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
         </button>
       </template>
     </div>
-    <div v-if="!msg.deleted && !msg.private && (over || held || open)" class="acts" data-hsteady data-h="pane" data-plain data-cut="4 4 4 4">
+    <div v-if="barred" ref="bar" class="acts" :style="barAt" data-hsteady data-h="pane" data-plain data-cut="4 4 4 4">
       <button v-for="emoji in small ? [] : lately.slice(0, 3)" :key="emoji" type="button" class="ib em" data-h="btn" data-quiet :aria-label="t('gchat.msg.reactWith', { emoji })" @click="pick(emoji)">{{ emoji }}</button>
       <button ref="smile" type="button" class="ib" data-h="btn" data-quiet :data-sel="picking ? '1' : undefined" :title="t('gchat.msg.react')" :aria-label="t('gchat.msg.react')" @click="picking = !picking"><Icon name="smile" :size="15" /></button>
       <button v-if="acts.thread" type="button" class="ib" data-h="btn" data-quiet :title="t('gchat.msg.thread')" :aria-label="t('gchat.msg.thread')" @click="acts.thread(msg)"><Icon name="reply" :size="15" /></button>
@@ -370,6 +399,9 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
 .mt :deep(blockquote),
 .mt :deep(pre) {
   margin: 6px 0 0;
+}
+.mt > :deep(:first-child) {
+  margin-top: 0;
 }
 .mt :deep(ul),
 .mt :deep(ol) {
@@ -684,5 +716,79 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
   display: flex;
   gap: 1px;
   padding: 3px;
+}
+/* A ground of its own: the message under it never reads through its glass. */
+.m > .acts::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  background: var(--bg-solid);
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px);
+}
+/* What it answers and its words: on a plate of their own where a chat has two sides. */
+.bb {
+  display: contents;
+}
+.sided {
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
+  padding-top: 8px;
+  padding-bottom: 5px;
+}
+.sided.cont {
+  padding-top: 0;
+}
+.sided.small:not(.cont) {
+  padding-top: 7px;
+}
+.sided .bb {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(620px, 82%);
+  padding: 8px 13px 9px;
+}
+.sided.small .bb {
+  max-width: 88%;
+  padding: 7px 11px 8px;
+}
+/* The plate says which message it is: no wash over the whole row. */
+.sided:hover::before,
+.sided.open::before,
+.sided:focus-within::before {
+  opacity: 0;
+}
+.mine .av,
+.mine .mh b {
+  display: none;
+}
+.mine .mb {
+  align-items: flex-end;
+}
+.mine .mh,
+.mine .shots,
+.mine .files,
+.mine .res {
+  justify-content: flex-end;
+}
+.bt {
+  position: absolute;
+  top: 11px;
+  right: calc(100% + 9px);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-faint);
+  opacity: 0;
+}
+.m:hover .bt {
+  opacity: 1;
+}
+/* Over its own words' edge, never on them or their time. */
+.m.mine > .acts {
+  top: -31px;
 }
 </style>

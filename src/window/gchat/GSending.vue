@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A message on its way out: the user's, or an agent's they said yes to. One that didn't go says why,
-// and is sent again or put back into its box at a click, never by itself.
+// and is sent again or put back into its box at a click, never by itself. It stands on the user's own
+// side, where it stays once it went.
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
@@ -26,16 +27,15 @@ async function back(): Promise<void> {
 
 <template>
   <div :class="['s', { small, failed: out.state === 'failed' }]">
-    <span class="av"><Icon v-if="out.state === 'failed'" name="info" :size="15" /><Spinner v-else :size="13" /></span>
-    <div class="b">
+    <div class="bb" data-h="card" data-primary data-cut="7">
       <!-- eslint-disable-next-line vue/no-v-html -- cleaned with DOMPurify (lib/gchat/text) -->
       <div v-if="out.text" class="t" v-html="messageHtml(out.text, namingOf(null))"></div>
       <small v-if="out.files.length" class="f"><Icon name="paperclip" :size="11" />{{ out.files.join(", ") }}</small>
-      <small class="w"><AgentMark v-if="out.agent" :agent="out.agent" :size="11" /><span>{{ out.state === "failed" ? problemText(out.problem ?? "server") : t(out.state === "sending" ? "gchat.out.sending" : "gchat.out.waiting") }}</span></small>
-      <div v-if="out.state === 'failed'" class="a">
-        <button type="button" data-h="btn" data-cut="3" @click="tried(() => api.gchatRetry(out.id))">{{ t(out.problem === "unsure" ? "gchat.out.sendAnyway" : "gchat.out.retry") }}</button>
-        <button type="button" data-h="btn" data-quiet data-cut="3" @click="back">{{ t(out.agent ? "gchat.out.drop" : "gchat.out.back") }}</button>
-      </div>
+    </div>
+    <small class="w"><Icon v-if="out.state === 'failed'" name="info" :size="13" /><Spinner v-else :size="11" /><AgentMark v-if="out.agent" :agent="out.agent" :size="11" /><span>{{ out.state === "failed" ? problemText(out.problem ?? "server") : t(out.state === "sending" ? "gchat.out.sending" : "gchat.out.waiting") }}</span></small>
+    <div v-if="out.state === 'failed'" class="a">
+      <button type="button" data-h="btn" data-cut="3" @click="tried(() => api.gchatRetry(out.id))">{{ t(out.problem === "unsure" ? "gchat.out.sendAnyway" : "gchat.out.retry") }}</button>
+      <button type="button" data-h="btn" data-quiet data-cut="3" @click="back">{{ t(out.agent ? "gchat.out.drop" : "gchat.out.back") }}</button>
     </div>
   </div>
 </template>
@@ -44,38 +44,33 @@ async function back(): Promise<void> {
 <style scoped>
 .s {
   display: flex;
-  gap: 12px;
-  padding: 5px 14px 5px 12px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  width: 100%;
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 0 14px 5px 12px;
 }
 .s.small {
-  gap: 10px;
-  padding: 5px 8px;
+  padding: 0 8px 5px;
 }
-.av {
-  width: 32px;
-  flex-shrink: 0;
-  display: grid;
-  justify-items: center;
-  padding-top: 3px;
-  color: var(--text-faint);
-}
-.small .av {
-  width: 26px;
-}
-.failed .av,
 .failed .w {
   color: var(--bad-text);
 }
-.b {
-  flex: 1;
-  min-width: 0;
+.bb {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 5px;
+  max-width: min(620px, 82%);
+  padding: 8px 13px 9px;
+}
+.small .bb {
+  max-width: 88%;
+  padding: 7px 11px 8px;
 }
 .t {
-  max-width: 720px;
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--text-muted);

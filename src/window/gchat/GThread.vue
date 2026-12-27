@@ -101,7 +101,7 @@ function jump(name: string): void {
       <p v-if="problem" class="mid">{{ problemText(problem) }}</p>
       <p v-else-if="!msgs" class="mid"><Spinner :size="14" /></p>
       <template v-for="(msg, at) in msgs ?? []" :key="msg.name">
-        <GMessage :msg="msg" :space="space" small :acts="acts" @jump="jump" />
+        <GMessage :msg="msg" :space="space" small sided :acts="acts" @jump="jump" />
         <div v-if="at === 0 && (msgs?.length ?? 0) > 1" class="cnt"><span>{{ t("gchat.thread.count", { count: (msgs?.length ?? 1) - 1 }) }}</span><i data-h="rule"></i></div>
       </template>
       <GSending v-for="each in waiting" :key="each.id" :out="each" small />
