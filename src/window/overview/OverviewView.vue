@@ -217,8 +217,8 @@ function obstacles(): Rect[] {
   const el = root.value;
   if (!el) return [];
   const out: Rect[] = [];
-  // Delta's bar (window/assistant) and what rises over it, the page's sibling.
-  const delta = el.parentElement?.querySelectorAll<HTMLElement>(".delta > [data-h]") ?? [];
+  // Delta's bar (window/assistant) and what rises over it, beside the page.
+  const delta = el.closest(".pages")?.querySelectorAll<HTMLElement>(".delta > [data-h]") ?? [];
   for (const panel of [...el.querySelectorAll<HTMLElement>(".lcol > .glass, .rcol > .glass, .fhint"), ...delta]) {
     const r = panel.getBoundingClientRect();
     if (r.width && r.height) out.push({ left: r.left - page.left, top: r.top - page.top, right: r.right - page.left, bottom: r.bottom - page.top });

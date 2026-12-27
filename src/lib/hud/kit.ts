@@ -1568,14 +1568,14 @@ void main(){
   // mask, so a root holding one in its DOM may be masked and dimmed all the same.
   const topLayer = (n) => { for (const q of [":modal", ":popover-open"]) { try { if (n.matches(q)) return true; } catch { /* an engine without it */ } } return false; };
   const meets = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
-  // A pane's hole has its corners cut as its glass has (a flat pane's data-cut, tl tr br bl, 8 each
-  // without one): what lies under a cut corner (a mail's white page under the composer) stays drawn
+  // A pane's hole, and that of a field that is a root of its own, has its corners cut as its glass
+  // has (a flat pane's data-cut, tl tr br bl, 8 each without one): what lies under a cut corner (a mail's white page under the composer) stays drawn
   // there, rather than a square of the canvas's dark showing past the pane's edge.
   const holeCut = (r) => {
     // A button that is a root of its own (the chat's way to its end): its plate's cut, top left and
     // bottom right (5 without a data-cut), so no square corner of the hole shows past the plate.
     if (r.dataset.h === "btn") { const c = Math.max(0, +(r.dataset.cut || 5) || 0); return [c, 0, c, 0]; }
-    if (r.dataset.h !== "pane") return [0, 0, 0, 0];
+    if (r.dataset.h !== "pane" && r.dataset.h !== "field") return [0, 0, 0, 0];
     const v = r.dataset.cut ? r.dataset.cut.trim().split(/\s+/).map((n) => Math.max(0, +n || 0)) : [8, 8, 8, 8];
     while (v.length < 4) v.push(v[v.length - 1] ?? 0);
     return v.slice(0, 4);
@@ -2351,6 +2351,8 @@ void main(){
         }
         case "field": {
           const f = Math.max(it.foc, 0);
+          // A root of its own (Delta's bar over a page): an opaque ground, as such a button's.
+          if (el === it.root) L.screens.push([cx, cy, R.w / 2, R.h / 2 - 0.5, day ? GROUND_D : GROUND_N, A * ent, 0, 0, plateCut(el, 5), sIdx, clip]);
           h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, f > 0.02 ? T.lock : I, A * ent * (0.55 + 0.45 * f), it.hover * 0.5 + f * 0.9, 0, 0, sIdx, 0, 0, 8, 0.018 + 0.02 * f, 1, 0, plateCut(el, 5), clip);
           // Waiting on you (data-state="wait", in data-agent's colour; Delta's answer not seen yet, the
           // user's pick, 14 Dec): its edge in that colour and a waiting row's light inside the plate,

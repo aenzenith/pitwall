@@ -93,6 +93,11 @@ watch(
   },
 );
 
+/** Over another page each box is a root of the kit's own, over the page (20) and under the terminal
+ * panel (40): opaque, and the page's words masked under it, so none of them shows through. On the
+ * Overview, with the road alone behind it, the whole is one root as the page is. */
+const over = computed(() => (props.overview ? {} : { "data-hroot": "window", "data-z": "30" }));
+
 /* ---------- the field ---------- */
 
 const typed = ref("");
@@ -1139,16 +1144,16 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
 
 <template>
   <Transition name="dl">
-  <div v-if="shown" ref="root" :class="['delta', { away: !overview }]" data-delta @dragenter="onDragEnter">
+  <div v-if="shown" ref="root" :class="['delta', { away: !overview }]" :data-hroot="overview ? 'page' : undefined" data-delta @dragenter="onDragEnter">
     <!-- The talk: what was said and done, and Delta's card. -->
     <Transition name="db" mode="out-in">
     <!-- Files dragged over the bar or its talk: where they land, in the talk's place. -->
-    <section v-if="dragging" class="drop" data-h="sheet" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.attach.drop')">
+    <section v-if="dragging" class="drop" v-bind="over" :data-h="overview ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.attach.drop')">
       <Icon name="upload" :size="18" class="drop-i" />
       <span class="drop-t">{{ t("assistant.attach.drop") }}</span>
       <span class="drop-m">{{ t("assistant.attach.kinds") }}</span>
     </section>
-    <section v-else-if="talkShown" class="talk" data-h="sheet" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.name')">
+    <section v-else-if="talkShown" class="talk" v-bind="over" :data-h="overview ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.name')">
       <header class="th">
         <span class="tn">{{ t("assistant.name") }}</span>
         <span class="tm">{{ meta }}</span>
@@ -1262,7 +1267,7 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
     </section>
 
     <!-- What it can do from here, while its field is empty and has the keyboard. -->
-    <section v-else-if="sugShown" class="sugs" data-h="sheet" data-top="flat" data-bend="none" data-cut="8 8 8 8" data-hfade :aria-label="t('assistant.sug.head')">
+    <section v-else-if="sugShown" class="sugs" v-bind="over" :data-h="overview ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="8 8 8 8" data-hfade :aria-label="t('assistant.sug.head')">
       <div class="sh">
         <span>{{ t("assistant.sug.head") }}</span>
         <span class="sp"></span>
@@ -1298,7 +1303,7 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
 
     <!-- Why it can't run, or what changed for it, told once. -->
     <Transition name="db" mode="out-in">
-    <div v-if="trouble" class="warn" data-h="pane" data-cut="6 6 6 6" data-hfade role="status">
+    <div v-if="trouble" class="warn" v-bind="over" data-h="pane" data-cut="6 6 6 6" data-hfade role="status">
       <Icon name="info" :size="13" class="wi" />
       <span class="wl">{{ trouble.text }}</span>
       <span class="sp"></span>
@@ -1306,21 +1311,21 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
       <button v-if="trouble.seen" type="button" class="mb" data-h="btn" data-primary @click="seen">{{ t("assistant.trouble.ok") }}</button>
     </div>
     <!-- The voice's, as over the chat's box: the model's card, the wait before the words go, a word. -->
-    <VoiceModelCard v-else-if="voiceCard" :card="voiceCard" where="assistant.voice.cardWhere" />
-    <p v-else-if="countdown" class="mic-word soon" role="status">
+    <VoiceModelCard v-else-if="voiceCard" v-bind="over" :card="voiceCard" where="assistant.voice.cardWhere" />
+    <p v-else-if="countdown" class="mic-word soon" v-bind="over" role="status">
       <ChatIcon name="mic" :size="12" />
       <span>{{ t("chatInput.voice.soon") }}</span>
       <span class="g">· {{ t("chatInput.voice.soonHint") }}</span>
     </p>
-    <p v-else-if="attachWord" class="mic-word refused" role="status"><Icon name="info" :size="12" class="refused-i" />{{ attachWord }}</p>
-    <p v-else-if="micWord" class="mic-word" role="status">
+    <p v-else-if="attachWord" class="mic-word refused" v-bind="over" role="status"><Icon name="info" :size="12" class="refused-i" />{{ attachWord }}</p>
+    <p v-else-if="micWord" class="mic-word" v-bind="over" role="status">
       {{ micWord }}
       <button v-if="micAction" class="nlink" type="button" @click="micAction.run()">{{ micAction.label }}</button>
     </p>
     </Transition>
 
     <!-- The bar. -->
-    <div :class="['bar', { told }]" data-h="field" data-cut="8 8 8 8" data-hfade :data-state="waits ? 'wait' : undefined" :data-agent="agent" @click="takeBar">
+    <div :class="['bar', { told }]" v-bind="over" data-h="field" data-cut="8 8 8 8" data-hfade :data-state="waits ? 'wait' : undefined" :data-agent="agent" @click="takeBar">
       <DeltaMark :agent="agent" :state="mood" :size="36" />
       <!-- A take in the field's place, as the chat's (Composer's row): the field keeps its place and
            the keyboard, unseen, and the bar its height. -->

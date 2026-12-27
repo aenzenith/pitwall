@@ -3078,7 +3078,7 @@ function onPressAnywhere(event: PointerEvent): void {
   // window of its own stays open.
   if (!(docked.value || floating.value) || collapsed.value || event.button !== 0 || snapshot.value?.settings.panelFoldOutside === false) return;
   const target = event.target instanceof Element ? event.target : null;
-  if (!target?.closest(".page") || panel.value?.contains(target)) return;
+  if (!target?.closest(".page, .delta") || panel.value?.contains(target)) return;
   // A project picked (the list's row, the Overview's tower): the panel turns to it
   // and stays as it is (the user's word).
   if (target.closest("[data-picks-project]")) return;

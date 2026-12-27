@@ -1589,10 +1589,13 @@ function server(project: Project): string {
            The middle panel already shows the glyph and what to do. -->
       <section v-else class="detail-empty" :aria-label="t('window.projectDetails')"></section>
     </template>
-    <!-- Delta's bar (window/assistant): at the Overview's foot while Delta is on, over another page
-         once ⌘J called it; above the panel's tab row, under the open panel. -->
-    <AssistantBar :overview="view === 'overview'" :style="{ '--delta-floor': panelDocked ? `${COLLAPSED_HEIGHT}px` : '0px' }" @settings="deltaSettings" />
     </div>
+
+    <!-- Delta's bar (window/assistant): at the Overview's foot while Delta is on, over another page
+         once ⌘J called it; above the panel's tab row, under the open panel. Beside the page, never
+         in it: over another page its boxes are roots of the kit's own, and the kit masks no words
+         of a root under one that stands in its own DOM. -->
+    <AssistantBar :overview="view === 'overview'" :style="{ '--delta-floor': panelDocked ? `${COLLAPSED_HEIGHT}px` : '0px' }" @settings="deltaSettings" />
 
     <!-- The panel's project's outputs and terminals; not before there is a project, nor under the
          first run's steps. Going into a window of its own it fades away, and coming back it comes
