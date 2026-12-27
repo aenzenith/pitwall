@@ -72,11 +72,18 @@ const asked = computed(() => asks.value.filter((ask) => ask.space === props.spac
 /* ---------- where it stands ---------- */
 
 const EDGE = 48;
+/** At its end, and kept there as it grows (a picture, a message, the box getting taller) until the
+ * user scrolls up. */
 let stuck = true;
+/** Where it last stood: what lies further from the end without having gone up has only grown. */
+let top = 0;
 const away = ref(false);
 function toEnd(): void {
   anchor = null;
-  if (list.value) list.value.scrollTop = list.value.scrollHeight;
+  if (list.value) {
+    list.value.scrollTop = list.value.scrollHeight;
+    top = list.value.scrollTop;
+  }
   stuck = true;
   away.value = false;
 }
@@ -94,6 +101,9 @@ async function onScroll(): Promise<void> {
   const box = list.value;
   if (!box) return;
   const left = box.scrollHeight - box.scrollTop - box.clientHeight;
+  const up = box.scrollTop < top - 1;
+  top = box.scrollTop;
+  if (left >= EDGE && stuck && !up) return toEnd();
   stuck = left < EDGE;
   away.value = left > box.clientHeight;
   if (stuck) read();

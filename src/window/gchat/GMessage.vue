@@ -57,6 +57,9 @@ const files = computed(() => props.msg.files.map((file, at) => ({ ...file, at, p
 const shots = computed(() => files.value.filter((file) => file.picture));
 const docs = computed(() => files.value.filter((file) => !file.picture));
 const links = computed(() => props.msg.links.map((link, at) => ({ ...link, at })).filter((link) => link.kind === "meet" || link.kind === "gif" || link.kind === "drive" || link.kind === "calendar"));
+/** How many pictures it shows. Google tells no picture's size, so each has a place of one height from
+ * the start: nothing in the chat moves as they come in. */
+const shown = computed(() => shots.value.length + links.value.filter((link) => link.kind === "gif").length);
 
 /* Its pictures: read as it is drawn, the core holding them. */
 const pictures = ref<Record<string, string | null>>({});
@@ -172,7 +175,7 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
         </button>
         <!-- eslint-disable-next-line vue/no-v-html -- cleaned with DOMPurify (lib/gchat/text) -->
         <div v-if="html" class="mt" @click="onClick" v-html="html"></div>
-        <div v-if="shots.length || links.some((link) => link.kind === 'gif')" class="shots">
+        <div v-if="shown" :class="['shots', { many: shown > 1 }]">
           <button v-for="file in shots" :key="file.at" type="button" class="shot" data-h="card" data-press data-cut="6" :title="file.name" :aria-label="file.name" @click="pictures[`f${file.at}`] === null ? save(file.at) : zoom($event)">
             <img v-if="pictures[`f${file.at}`]" :src="pictures[`f${file.at}`] ?? ''" :alt="file.name" data-shot draggable="false" />
             <span v-else class="wait"><Spinner v-if="pictures[`f${file.at}`] === ''" :size="14" /><template v-else><Icon name="image" :size="14" />{{ file.name }}</template></span>
@@ -473,31 +476,56 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
   container-type: inline-size;
   width: 100%;
 }
+/* One height, whatever comes into it and before it came. */
 .shot {
+  --tall: 230px;
+  display: grid;
+  place-items: center;
+  height: var(--tall);
   max-width: 100%;
   padding: 5px;
   line-height: 0;
 }
+.small .shot {
+  --tall: 160px;
+}
 .shot img {
+  height: calc(var(--tall) - 10px);
   max-width: min(420px, calc(100cqw - 10px));
-  max-height: 260px;
-  object-fit: contain;
+  object-fit: scale-down;
 }
 .small .shot img {
   max-width: min(260px, calc(100cqw - 10px));
-  max-height: 180px;
+}
+/* More than one: tiles of one size, so that their rows stay as they are too. */
+.many .shot {
+  --tall: 150px;
+  width: 200px;
+}
+.small .many .shot {
+  --tall: 104px;
+  width: 132px;
+}
+.many .shot img,
+.small .many .shot img {
+  width: 100%;
+  max-width: none;
+  object-fit: cover;
 }
 .wait {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 190px;
-  height: 110px;
+  width: min(320px, calc(100cqw - 10px));
+  max-width: 100%;
   padding: 0 12px;
   line-height: 1.3;
   font-size: 12px;
   color: var(--text-faint);
+}
+.many .wait {
+  width: 100%;
 }
 .file {
   display: flex;
