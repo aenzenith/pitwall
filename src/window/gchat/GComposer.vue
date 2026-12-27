@@ -158,6 +158,11 @@ async function take(pick: Pick | undefined): Promise<void> {
 /* ---------- keys ---------- */
 
 function heard(event: KeyboardEvent): boolean {
+  // A take stands in the box's place: nothing is typed under it nor sent (Esc is the voice's own).
+  if (myTake.value) {
+    if (event.key !== "Tab" && !event.metaKey && !event.ctrlKey) event.preventDefault();
+    return true;
+  }
   const list = (open.value === "names" || open.value === "words") && picks.value.length > 0;
   const own = (): boolean => {
     event.preventDefault();
@@ -411,6 +416,13 @@ const { myTake, recording, rowHints, rowHint, micTitle, takeClock, card: voiceCa
   say: (text, action) => say(text, action ?? undefined),
 });
 
+/** Nothing is pasted or put in unseen either while a take stands over the box. */
+function hush(event: Event): void {
+  if (!myTake.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 /* ---------- what its pane asks of it ---------- */
 
 function start(): void {
@@ -455,7 +467,7 @@ const drawn = (markdown: string): string => boxHtml(markdown, namingOf(box.value
         </span>
         <span v-if="taking" class="chip" data-h="card" data-cut="4"><Spinner :size="11" /></span>
       </div>
-      <div class="ed">
+      <div :class="['ed', { hushed: !!myTake }]" @paste.capture="hush" @beforeinput.capture="hush">
         <MailEditor ref="editor" v-model="box.text" slim :bar="marks" :placeholder="hint" :label="hint" :drawn="drawn" :heard="heard" @files="takeFiles" @caret="onCaret" />
         <VoiceTakeRow v-if="myTake" :take="myTake" :clock="takeClock" :hints="rowHints" :hint="rowHint" />
       </div>
@@ -488,7 +500,7 @@ const drawn = (markdown: string): string => boxHtml(markdown, namingOf(box.value
         <span class="grow"></span>
         <small v-if="bytes > MOST - 4000" :class="['cnt', { over: tooLong }]">{{ Math.round((bytes / MOST) * 100) }}%</small>
         <button v-if="canDraft && !box.edit" type="button" class="ab" data-h="btn" data-cut="3" :data-tone="agent === 'claude' ? 'claude' : undefined" :data-sel="open === 'draft' ? '1' : undefined" :title="t(agentKey('gchat.draft.title', agent))" :aria-label="t(agentKey('gchat.draft.title', agent))" @click="openDraft"><Spinner v-if="drafting" :size="11" /><AgentMark v-else :agent="agent" :size="11" /><span v-if="!small">{{ t("gchat.draft.button") }}</span></button>
-        <button type="button" class="send" data-h="btn" data-primary data-cut="4" :disabled="!can || saving" :title="t(box.edit ? 'common.save' : 'gchat.box.send')" :aria-label="t(box.edit ? 'common.save' : 'gchat.box.send')" @click="send"><Icon :name="box.edit ? 'check' : 'send'" :size="14" /></button>
+        <button type="button" class="send" data-h="btn" data-primary data-cut="4" :disabled="!can || saving || !!myTake" :title="t(box.edit ? 'common.save' : 'gchat.box.send')" :aria-label="t(box.edit ? 'common.save' : 'gchat.box.send')" @click="send"><Icon :name="box.edit ? 'check' : 'send'" :size="14" /></button>
       </div>
     </div>
 
@@ -606,6 +618,11 @@ const drawn = (markdown: string): string => boxHtml(markdown, namingOf(box.value
 .ed {
   position: relative;
   min-height: 21px;
+}
+/* A take's row stands over the box: its words, its placeholder and its caret are kept there unseen. */
+.ed.hushed > :first-child {
+  opacity: 0;
+  pointer-events: none;
 }
 .ed :deep(.men) {
   color: var(--run-text);
