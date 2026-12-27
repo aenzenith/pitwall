@@ -102,10 +102,17 @@ impl Google {
     }
 }
 
+/// A folder of the paddock as a project's stands in the list: on Windows without the `\\?\` a
+/// canonical path has, which takes no `/` after it.
+fn plain(path: String) -> String {
+    path.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(path)
+}
+
 /// `alpha`, signed in, every tool on, the chats read once.
 fn bench() -> (Paddock, Google, String) {
     let pad = paddock(true);
-    let alpha = pad.project("alpha");
+    let alpha = plain(pad.folder("alpha"));
+    pad.core.add_project(&alpha).unwrap();
     let google = Google::start();
     pad.core.gchat_at(&google.base, TOKEN);
     pad.core.radio_tools_all(true);
@@ -331,7 +338,7 @@ fn a_yes_sends_what_the_card_showed_and_once() {
 fn a_file_an_agent_sends_is_one_of_the_projects() {
     let (pad, google, alpha) = bench();
     bind(&pad, &alpha, TEAM, ChatRight::Ask);
-    let outside = pad.folder("elsewhere");
+    let outside = plain(pad.folder("elsewhere"));
     fs::write(format!("{outside}/other.txt"), "other").unwrap();
     for (file, text) in [("ok.txt", "ok"), (".env", "KEY=1"), ("ignored.txt", "no"), (".gitignore", "ignored.txt\n")] {
         fs::write(format!("{alpha}/{file}"), text).unwrap();
