@@ -16,6 +16,7 @@ let lib: typeof import("../../lib/markdownPreview") | null = null;
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from "vue";
 
+import { fileLink } from "../../lib/chat/fileLink";
 import { atStreamBeat, leaveStreamBeat } from "../../lib/chat/streamClock";
 import { BOLD, highlight, ITALIC } from "../../lib/highlight";
 import { language, t } from "../../lib/i18n";
@@ -226,26 +227,15 @@ function follow(href: string): void {
     void api.openUrl(href).catch(() => undefined);
     return;
   }
-  // Another scheme's address (`ftp://…`, `javascript:`…) opens nothing; `package.json:12`,
-  // `main.rs:10` and `C:/…` are files.
-  if (/^[a-z][a-z0-9+.-]+:\/\//i.test(href) || /^(javascript|vbscript|data|blob|about|file|tel|sms|urn|news|magnet):/i.test(href) || href.startsWith("#")) return;
-  let file = href;
-  let line = 1;
-  const anchor = /#L(\d+)/.exec(file);
-  if (anchor) line = Number(anchor[1]);
-  file = file.replace(/[#?].*$/, "");
-  const suffix = /:(\d+)(?::\d+)?$/.exec(file);
-  if (suffix) {
-    line = Number(suffix[1]);
-    file = file.slice(0, suffix.index);
+  const link = fileLink(href);
+  if (!link) return;
+  // The project's own folder, which Antigravity links to by its name.
+  if (link.file.replace(/[\\/]+$/, "") === props.project.replace(/[\\/]+$/, "")) {
+    void api.openEditor(props.project).catch(() => undefined);
+    return;
   }
-  try {
-    file = decodeURIComponent(file);
-  } catch {
-    // As written.
-  }
-  // Claude runs in the project's own folder: its paths are from there.
-  if (file) void api.openReference(props.project, file, line, null, true).catch(() => false);
+  // The agent runs in the project's own folder: its paths are from there.
+  void api.openReference(props.project, link.file, link.line, null, true).catch(() => false);
 }
 
 function onClick(event: MouseEvent): void {

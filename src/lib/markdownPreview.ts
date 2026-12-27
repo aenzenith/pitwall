@@ -19,6 +19,8 @@ import frontMatter from "markdown-it-front-matter";
 import alerts from "markdown-it-github-alerts";
 import taskLists from "markdown-it-task-lists";
 
+import { fileUrlPath } from "./fileUrl";
+
 /** The alerts' titles (`> [!NOTE]`), in the app's language. */
 export type AlertTitles = Record<"note" | "tip" | "important" | "warning" | "caution", string>;
 
@@ -84,6 +86,10 @@ function renderer(titles: AlertTitles): MarkdownIt {
     .use(plugin<PluginWithOptions<(meta: string) => void>>(frontMatter), () => undefined)
     .use(plugin<PluginWithOptions<{ throwOnError?: boolean }>>(markdownItKatex), { throwOnError: false });
   unclosedAsText(md);
+  // markdown-it takes no `file:` address, so a link to one stood as its raw Markdown (Antigravity
+  // writes every file's that way); like every link it goes to `data-href`, never live.
+  const valid = md.validateLink;
+  md.validateLink = (url) => fileUrlPath(url) !== null || valid(url);
 
   const escape = md.utils.escapeHtml;
   // Each block says the line it starts on: a click there picks it for "Open in editor".
@@ -151,7 +157,9 @@ function cleaner(): ReturnType<typeof DOMPurify> {
     }
   });
   purify.addHook("uponSanitizeAttribute", (node, data) => {
-    if (data.attrName === "href" && node instanceof Element && node.localName === "a" && FILE_LINK.test(data.attrValue)) data.forceKeepAttr = true;
+    if (data.attrName === "href" && node instanceof Element && node.localName === "a" && (FILE_LINK.test(data.attrValue) || fileUrlPath(data.attrValue) !== null)) data.forceKeepAttr = true;
+    // A picture's goes to `data-src`, for the view to name.
+    if (data.attrName === "src" && node instanceof Element && node.localName === "img" && fileUrlPath(data.attrValue) !== null) data.forceKeepAttr = true;
   });
   purify.addHook("afterSanitizeAttributes", (node) => {
     if (!(node instanceof Element)) return;

@@ -1,151 +1,25 @@
 {
-  "since": "1.51.2",
+  "since": "1.52.0",
   "notes": [
     {
-      "kind": "new",
-      "title": {
-        "en": "Chat with Antigravity",
-        "tr": "Antigravity ile sohbet",
-        "de": "Mit Antigravity chatten",
-        "es": "Chatea con Antigravity",
-        "ru": "Чат с Antigravity",
-        "ja": "Antigravity とチャット",
-        "zh-Hans": "与 Antigravity 对话"
-      },
-      "body": {
-        "en": "Talk to Antigravity in Pitwall's own chat, as you do with Claude and Codex. Its permissions and questions come as cards, and its plan waits for your yes.",
-        "tr": "Antigravity ile de Claude ve Codex'le olduğu gibi Pitwall'ın kendi sohbetinde konuşabilirsin. İzinleri ve soruları kart olarak gelir, planı da senin onayını bekler.",
-        "de": "Sprich mit Antigravity in Pitwalls eigenem Chat, wie mit Claude und Codex. Freigaben und Fragen kommen als Karten, und sein Plan wartet auf dein Ja.",
-        "es": "Habla con Antigravity en el chat de Pitwall, igual que con Claude y Codex. Sus permisos y preguntas llegan como tarjetas y su plan espera tu visto bueno.",
-        "ru": "Говорите с Antigravity в чате Pitwall, как с Claude и Codex. Разрешения и вопросы приходят карточками, а план ждёт вашего согласия.",
-        "ja": "Claude や Codex と同じように、Pitwall のチャットで Antigravity と話せます。許可や質問はカードで届き、プランはあなたの承認を待ちます。",
-        "zh-Hans": "像和 Claude、Codex 一样，在 Pitwall 自己的对话里与 Antigravity 交流。许可和提问以卡片出现，计划会等你点头。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "More in Codex's chat",
-        "tr": "Codex sohbeti daha becerikli",
-        "de": "Mehr im Codex-Chat",
-        "es": "Más en el chat de Codex",
-        "ru": "Больше возможностей в чате Codex",
-        "ja": "Codex のチャットが充実",
-        "zh-Hans": "Codex 对话功能更全"
-      },
-      "body": {
-        "en": "Watch a command's output while it runs, find your Codex skills in the / menu, and use /review on a branch, a commit or anything you describe.",
-        "tr": "Çalışan komutun çıktısını anında görüyorsun, Codex becerilerini / menüsünde buluyorsun. /review ile bir dalı, bir commit'i ya da tarif ettiğin herhangi bir şeyi inceletebilirsin.",
-        "de": "Sieh die Ausgabe eines Befehls, während er läuft, finde deine Codex-Skills im /-Menü und lass mit /review einen Branch, einen Commit oder was du beschreibst prüfen.",
-        "es": "Mira la salida de un comando mientras se ejecuta, encuentra tus skills de Codex en el menú / y usa /review con una rama, un commit o lo que describas.",
-        "ru": "Вывод команды виден, пока она работает, навыки Codex есть в меню /, а /review проверит ветку, коммит или то, что вы опишете.",
-        "ja": "実行中のコマンドの出力がその場で見え、Codex のスキルは / メニューから選べます。/review ではブランチやコミット、言葉で伝えた内容を確認してもらえます。",
-        "zh-Hans": "命令运行时就能看到输出，Codex 技能也出现在 / 菜单里。用 /review 可以检查分支、提交或你描述的任何内容。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "The chat tells you why it waits",
-        "tr": "Sohbet neden beklediğini söylüyor",
-        "de": "Der Chat sagt, worauf er wartet",
-        "es": "El chat te dice por qué espera",
-        "ru": "Чат говорит, чего он ждёт",
-        "ja": "チャットが待っている理由を表示",
-        "zh-Hans": "对话会告诉你它在等什么"
-      },
-      "body": {
-        "en": "When Claude hits its usage limit, the chat says when it refills. It also tells you when Claude or Codex carries on with another model.",
-        "tr": "Claude kullanım sınırına takılınca sohbet sınırın ne zaman yenileneceğini yazıyor. Claude ya da Codex başka bir modelle devam ederse onu da söylüyor.",
-        "de": "Stößt Claude an sein Nutzungslimit, sagt der Chat, wann es wieder aufgefüllt ist. Er sagt auch, wenn Claude oder Codex mit einem anderen Modell weitermacht.",
-        "es": "Si Claude llega a su límite de uso, el chat dice cuándo se renueva. También avisa cuando Claude o Codex sigue con otro modelo.",
-        "ru": "Когда Claude упирается в лимит, чат говорит, когда он пополнится. Он сообщает и о том, что Claude или Codex продолжает с другой моделью.",
-        "ja": "Claude が使用上限に達すると、いつ回復するかがチャットに出ます。Claude や Codex が別のモデルで続けるときも知らせます。",
-        "zh-Hans": "Claude 达到用量上限时，对话会写明何时恢复。Claude 或 Codex 换用其他模型继续时也会告诉你。"
-      }
-    },
-    {
-      "kind": "new",
-      "title": {
-        "en": "Answer Claude's sandbox from the Overview",
-        "tr": "Sandbox izni artık Genel bakıştan veriliyor",
-        "de": "Claudes Sandbox in der Übersicht antworten",
-        "es": "Responde al sandbox de Claude desde el Resumen",
-        "ru": "Отвечайте песочнице Claude прямо в «Обзоре»",
-        "ja": "Claudeのサンドボックスに概要から答えられます",
-        "zh-Hans": "在概览中回应 Claude 的沙盒"
-      },
-      "body": {
-        "en": "When Claude stops because a path is closed to its sandbox, the call shows which one. Allow it for the session or always, or say no, without opening the terminal.",
-        "tr": "Claude, sandbox'ına kapalı bir yol yüzünden durunca çağrı hangi yol olduğunu gösteriyor. Terminali açmadan o oturum için ya da hep izin verebilir, istersen reddedebilirsin.",
-        "de": "Hält Claude an, weil ein Pfad für seine Sandbox geschlossen ist, zeigt der Ruf, welcher. Erlaube ihn für die Sitzung oder immer, oder lehne ab, ohne das Terminal zu öffnen.",
-        "es": "Si Claude se detiene porque una ruta está cerrada para su sandbox, la llamada te dice cuál. Permítela en esa sesión o siempre, o recházala, sin abrir el terminal.",
-        "ru": "Если Claude остановился, потому что путь закрыт для его песочницы, вызов покажет какой. Разрешите его на сессию или навсегда либо откажите, не открывая терминал.",
-        "ja": "閉じたパスのせいでClaudeが止まると、呼び出しにそのパスが表示されます。ターミナルを開かずに、このセッションだけ許可、常に許可、拒否を選べます。",
-        "zh-Hans": "Claude 因为沙盒未开放某个路径而停下时，呼叫会告诉你是哪个路径。不用打开终端，就能选择本次会话允许、始终允许或拒绝。"
-      }
-    },
-    {
       "kind": "fix",
       "title": {
-        "en": "Late keys from your phone stay out of the shell",
-        "tr": "Telefondan yazılanın kabuğa düşmesi düzeltildi",
-        "de": "Späte Eingaben vom Handy landen nicht mehr in der Shell",
-        "es": "Lo que escribes en el móvil ya no acaba en la shell",
-        "ru": "Ввод с телефона больше не попадает в оболочку",
-        "ja": "スマホからの入力がシェルに流れなくなりました",
-        "zh-Hans": "手机上的输入不会再落到 Shell 里"
+        "en": "File links in the chat open",
+        "tr": "Sohbetteki dosya bağlantıları açılıyor",
+        "de": "Dateilinks im Chat öffnen sich",
+        "es": "Los enlaces a archivos del chat se abren",
+        "ru": "Ссылки на файлы в чате открываются",
+        "ja": "チャットのファイルリンクが開くように",
+        "zh-Hans": "对话里的文件链接可以打开了"
       },
       "body": {
-        "en": "If an agent closes while you're typing to it from your phone, what hadn't arrived yet is dropped instead of being run as a command.",
-        "tr": "Telefondan yazarken ajan kapanırsa yolda kalan yazı artık komut olarak çalışmıyor, siliniyor.",
-        "de": "Endet ein Agent, während du ihm vom Handy aus schreibst, wird der Rest verworfen und nicht als Befehl ausgeführt.",
-        "es": "Si un agente se cierra mientras le escribes desde el móvil, lo que quedaba por llegar se descarta y no se ejecuta como comando.",
-        "ru": "Если агент закроется, пока вы пишете ему с телефона, недошедший текст отбрасывается, а не выполняется как команда.",
-        "ja": "スマホから入力中にエージェントが終了しても、届いていなかった文字は破棄され、コマンドとして実行されません。",
-        "zh-Hans": "如果你在手机上输入时智能体退出了，还没送达的内容会被丢弃，不会被当作命令执行。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "A finished Claude no longer looks stuck on a permission",
-        "tr": "Biten Claude'un izin bekliyor görünmesi düzeltildi",
-        "de": "Fertiges Claude wirkt nicht mehr, als warte es auf eine Erlaubnis",
-        "es": "Claude ya no parece esperar un permiso cuando ha terminado",
-        "ru": "Завершивший Claude больше не выглядит ждущим разрешения",
-        "ja": "終わったClaudeが許可待ちに見えなくなりました",
-        "zh-Hans": "Claude 完成后不会再显示为等待许可"
-      },
-      "body": {
-        "en": "When Claude finished and offered to open a folder to its sandbox, Pitwall took it for a permission and wouldn't let you reply. Now it shows as finished and takes your message.",
-        "tr": "Claude işini bitirip sandbox'ına bir klasör açmayı önerince Pitwall bunu izin sanıyor, yanıt yazdırmıyordu. Artık bitti olarak görünüyor ve mesajını alıyor.",
-        "de": "Bot Claude nach getaner Arbeit an, einen Ordner für seine Sandbox zu öffnen, hielt Pitwall das für eine Erlaubnisfrage und ließ dich nicht antworten. Jetzt gilt es als fertig und nimmt deine Nachricht an.",
-        "es": "Si Claude terminaba y ofrecía abrir una carpeta a su sandbox, Pitwall lo tomaba por un permiso y no te dejaba responder. Ahora aparece como terminado y recibe tu mensaje.",
-        "ru": "Когда Claude заканчивал и предлагал открыть папку для своей песочницы, Pitwall принимал это за запрос разрешения и не давал ответить. Теперь он показан завершившим и принимает сообщение.",
-        "ja": "作業を終えたClaudeがサンドボックスにフォルダを開く提案をすると、許可待ちと見なされ返信できませんでした。今は完了と表示され、メッセージを送れます。",
-        "zh-Hans": "Claude 完成后提议向沙盒开放文件夹时，Pitwall 曾把它当成许可请求，让你无法回复。现在会显示为已完成，也能正常收到消息。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "Codex's old chat keeps showing after /new",
-        "tr": "/new sonrası çalışan Codex'in bitmiş görünmesi düzeltildi",
-        "de": "Codex' alter Chat bleibt nach /new sichtbar",
-        "es": "El chat anterior de Codex sigue visible tras /new",
-        "ru": "Прежний чат Codex остаётся виден после /new",
-        "ja": "/new のあとも前のCodexチャットが表示されます",
-        "zh-Hans": "执行 /new 后仍会显示 Codex 之前的对话"
-      },
-      "body": {
-        "en": "Start a new chat with /new while Codex is at work, and the one still running shows as working until it's done.",
-        "tr": "Codex çalışırken /new ile yeni sohbet açınca arkada süren eski iş de bitene kadar çalışıyor görünüyor.",
-        "de": "Startest du mit /new einen neuen Chat, während Codex arbeitet, wird der laufende bis zum Ende als aktiv angezeigt.",
-        "es": "Si abres un chat nuevo con /new mientras Codex trabaja, el que sigue en marcha aparece trabajando hasta que acaba.",
-        "ru": "Если начать новый чат через /new, пока Codex работает, прежний будет показан работающим, пока не закончит.",
-        "ja": "Codexの作業中に /new で新しいチャットを始めても、動いているほうは終わるまで作業中と表示されます。",
-        "zh-Hans": "在 Codex 工作时用 /new 开启新对话，仍在运行的那个会一直显示为工作中，直到完成。"
+        "en": "Some links to your project's files showed as raw text in an answer. Now you can click them, and the file opens in your editor.",
+        "tr": "Yanıtlardaki bazı dosya bağlantıları düz metin olarak görünüyordu. Artık tıklayınca dosya editöründe açılıyor.",
+        "de": "Manche Links zu deinen Projektdateien standen als roher Text in der Antwort. Jetzt klickst du darauf und die Datei öffnet sich in deinem Editor.",
+        "es": "Algunos enlaces a archivos del proyecto salían como texto sin formato. Ahora haces clic y el archivo se abre en tu editor.",
+        "ru": "Некоторые ссылки на файлы проекта показывались в ответе простым текстом. Теперь по ним можно нажать, и файл откроется в вашем редакторе.",
+        "ja": "回答の中で、プロジェクトのファイルへのリンクがそのままの文字で表示されることがありました。今はクリックするとエディタで開きます。",
+        "zh-Hans": "回答里有些指向项目文件的链接会显示成原始文本。现在点一下，文件就会在编辑器里打开。"
       }
     }
   ]

@@ -148,6 +148,14 @@ describe("the Markdown preview's drawing", () => {
     expect(links.map((link) => link.getAttribute("data-href"))).toEqual(["package.json:12", "src/app.ts:3:7", "C:/work/app.ts"]);
   });
 
+  it("keeps a link to a `file:` address of this computer, never another's", () => {
+    const article = drawn("[a](file:///work/pitwall) <a href='file:///work/a.ts#L3'>b</a> [c](file://server/share/a.ts) ![p](file:///work/p.png)");
+    expect([...article.querySelectorAll("[data-href]")].map((link) => link.getAttribute("data-href"))).toEqual(["file:///work/pitwall", "file:///work/a.ts#L3"]);
+    expect(article.textContent).toContain("[c](file://server/share/a.ts)");
+    expect(article.querySelector("img")?.getAttribute("data-src")).toBe("file:///work/p.png");
+    expect(article.querySelector("[href], [src]")).toBeNull();
+  });
+
   it("still draws GitHub's Markdown, its maths and its diagrams' text", () => {
     const heading = article.querySelector("h1");
     expect(heading?.textContent).toContain("Getting started");

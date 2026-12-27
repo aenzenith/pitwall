@@ -9,6 +9,7 @@ import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 
 import Spinner from "../../components/Spinner.vue";
 import { openFile, revealInTree, type ProjectFiles } from "../../lib/explorer";
+import { fileUrlPath } from "../../lib/fileUrl";
 import { BOLD, highlight, ITALIC } from "../../lib/highlight";
 import { language, t } from "../../lib/i18n";
 import { languageOf } from "../../lib/languages";
@@ -71,6 +72,10 @@ const folder = () => (props.file.includes("/") ? props.file.slice(0, props.file.
 /** `address` from the file's folder (or the project's, after `/`) as a project path and the part
  * after `#`; null for one that names a scheme (the web, mail…) or climbs out of the project. */
 function resolve(address: string): { path: string; hash: string } | null {
+  // A `file:` address of a file in the project's folder, as from that folder.
+  const whole = fileUrlPath(address);
+  const root = encodeURI(props.files.path.replace(/\\/g, "/").replace(/\/+$/, ""));
+  if (whole !== null && whole.startsWith(`${root}/`)) address = whole.slice(root.length);
   if (/^[a-z][a-z0-9+.-]*:/i.test(address) || address.startsWith("//")) return null;
   const cut = address.indexOf("#");
   const hash = cut < 0 ? "" : decode(address.slice(cut + 1));
