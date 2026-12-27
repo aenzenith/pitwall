@@ -834,8 +834,12 @@ impl Core {
         // The run this call started, by its number; none once it is over already.
         let ours = if started { self.lock().jobs.get(&key).map(|job| job.run) } else { None };
 
-        // This run's result, not the one before's.
-        let ended = || self.lock().job_results.get(&key).filter(|result| result.finished_at >= began).cloned();
+        // This run's result, not the one before's, and only once a stop of it is through: until
+        // then the command counts as busy, and a run right after this one would be refused.
+        let ended = || {
+            let inner = self.lock();
+            inner.job_results.get(&key).filter(|result| result.finished_at >= began && !inner.stopping.contains(&key)).cloned()
+        };
         if !started {
             // Started elsewhere meanwhile, or not at all.
             let said = if self.lock().jobs.contains_key(&key) { t!("core.cli.run.running", name = name) } else { t!("core.cli.run.notStarted", name = name) };

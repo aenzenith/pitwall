@@ -42,6 +42,27 @@
         "ja": "回答の中で、プロジェクトのファイルへのリンクがそのままの文字で表示されることがありました。今はクリックするとエディタで開きます。",
         "zh-Hans": "回答里有些指向项目文件的链接会显示成原始文本。现在点一下，文件就会在编辑器里打开。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "A stopped command runs again right away",
+        "tr": "Durdurulan komutun yeniden çalışmaması düzeltildi",
+        "de": "Ein gestoppter Befehl startet sofort wieder",
+        "es": "Un comando detenido vuelve a ejecutarse al momento",
+        "ru": "Остановленную команду можно сразу запустить снова",
+        "ja": "停止したコマンドをすぐにまた実行できるように",
+        "zh-Hans": "停止的命令可以马上再运行了"
+      },
+      "body": {
+        "en": "If you stopped pitwall run with ^C and ran it again at once, it could say the command was still running. Now it simply starts.",
+        "tr": "pitwall run ile çalışan komutu ^C ile durdurup hemen yeniden çalıştırınca bazen hâlâ çalıştığı söyleniyordu. Artık doğrudan başlıyor.",
+        "de": "Wer pitwall run mit ^C stoppte und gleich noch einmal startete, bekam manchmal zu lesen, der Befehl laufe noch. Jetzt startet er einfach.",
+        "es": "Si parabas pitwall run con ^C y lo lanzabas otra vez enseguida, a veces decía que el comando seguía en marcha. Ahora arranca sin más.",
+        "ru": "Если остановить pitwall run через ^C и тут же запустить снова, иногда появлялось сообщение, что команда ещё выполняется. Теперь она просто запускается.",
+        "ja": "pitwall run を ^C で止めてすぐに実行し直すと、まだ実行中と表示されることがありました。今はそのまま始まります。",
+        "zh-Hans": "用 ^C 停止 pitwall run 后马上再运行，有时会提示命令仍在运行。现在会直接启动。"
+      }
     }
   ]
 }
