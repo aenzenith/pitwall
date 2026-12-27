@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.53.0](https://github.com/aenzenith/pitwall/compare/v1.52.0...v1.53.0) (2026-12-27)
+
+
+### Features
+
+* **google-chat:** Google Chat opens in Pitwall, and agents can write there ([e92d661](https://github.com/aenzenith/pitwall/commit/e92d661f3fc431c38937b6d71076f83069df6a26))
+
+
+### Bug Fixes
+
+* **chat:** file links in an answer open ([d949916](https://github.com/aenzenith/pitwall/commit/d949916c8a229b4e02b0044d307de49113628722))
+* **cli:** a command stopped with ^C can be run again at once ([db04989](https://github.com/aenzenith/pitwall/commit/db04989777965aa57200be60e3e1a99e46bc33c8))
+
 ## [1.52.0](https://github.com/aenzenith/pitwall/compare/v1.51.2...v1.52.0) (2026-12-26)
 
 
