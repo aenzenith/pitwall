@@ -98,11 +98,7 @@ function leaveSearch(): void {
 }
 function onKey(event: KeyboardEvent): void {
   if (composing(event) || event.defaultPrevented) return;
-  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.code === "KeyF") {
-    event.preventDefault();
-    field.value?.focus();
-    field.value?.select();
-  } else if (event.key === "Escape" && beside.value && !document.querySelector("dialog[open]")) {
+  if (event.key === "Escape" && beside.value && !document.querySelector("dialog[open]")) {
     event.preventDefault();
     beside.value = null;
     talk.value?.focus();
