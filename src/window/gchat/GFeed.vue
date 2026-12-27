@@ -162,7 +162,8 @@ const cont = (msgs: GChatMsg[], at: number): boolean => props.which === "home" &
       <p v-if="problem" class="mid"><Icon name="info" :size="18" /><span>{{ problemText(problem) }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="ask()">{{ t("gchat.again") }}</button></p>
       <p v-else-if="!found && busy" class="mid"><Spinner :size="16" /></p>
       <p v-else-if="!groups.length" class="mid"><Icon :name="which === 'home' ? 'check' : which === 'mentions' ? 'at' : 'search'" :size="20" /><span>{{ t(which === "home" ? "gchat.home.none" : which === "mentions" ? "gchat.mentions.none" : query?.trim() || from || has || props.in ? "gchat.search.none" : "gchat.search.start") }}</span></p>
-      <div v-for="group in groups" :key="group.space" class="cx" data-h="card" data-cut="7">
+      <div v-for="(group, nth) in groups" :key="group.space" class="cx">
+        <i v-if="nth" class="cr" data-h="rule" aria-hidden="true"></i>
         <div class="ch">
           <GAva :row="rowOf(group.space) ?? { kind: 'space', title: group.title, space: group.space }" :size="26" /><b>{{ group.title }}</b><small v-if="which === 'home'">{{ why(group.space) }}</small><span class="g"></span>
           <button v-if="which === 'home'" type="button" class="ib" data-h="btn" data-quiet :title="t('gchat.markRead')" :aria-label="t('gchat.markRead')" @click="tried(() => api.gchatRead(group.space))"><Icon name="check" :size="14" /></button>
@@ -235,16 +236,20 @@ const cont = (msgs: GChatMsg[], at: number): boolean => props.which === "home" &
   overflow: hidden auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 18px 18px;
+  gap: 12px;
+  padding: 12px 12px 18px;
 }
 .fl > :not(.more) {
-  min-width: calc(var(--held, 0px) - 36px);
+  min-width: calc(var(--held, 0px) - 24px);
 }
 .cx {
   flex-shrink: 0;
   width: 100%;
-  padding: 10px 12px 12px;
+}
+/* The chats lie on the pane itself, a line between one and the next. */
+.cr {
+  display: block;
+  margin: 0 8px 12px;
 }
 .ch {
   display: flex;
