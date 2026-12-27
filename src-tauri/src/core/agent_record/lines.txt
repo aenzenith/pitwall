@@ -433,7 +433,7 @@ codex [app-server] (environment 17)
 
 ## to a chat of antigravity
 agy [acp] (environment 17)
-  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/new {"cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<new id 1>","modeId":"auto"}
   < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"update\n\nthe note's\n\"words\" [Image #1]\n\n<the summary asked for>"},{"type":"image","mimeType":"image/png","data":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}
 
@@ -777,13 +777,13 @@ codex [app-server] (environment 17)
 
 ## antigravity: as it starts by itself
 agy [acp] (environment 17)
-  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/new {"cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<new id 1>","modeId":"auto"}
   < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
 
 ## antigravity: asks before each step
 agy [acp] (environment 17)
-  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/new {"cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<new id 1>","modeId":"default"}
   < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
 
@@ -791,7 +791,7 @@ agy [acp] (environment 17)
 shell [-l] [-c] [agy models] in ~ (environment 10)
 agy [models] in ~ (environment 10)
 agy [acp] (environment 17)
-  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/new {"cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<new id 1>","modeId":"plan"}
   < session/set_model {"sessionId":"<new id 1>","modelId":"gemini-3.5-flash"}
   < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
@@ -802,7 +802,7 @@ agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
 shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
 agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
 agy [acp] (environment 17)
-  < session/load {"sessionId":"<antigravity session>","cwd":"<project>","mcpServers":[]}
+  < session/load {"sessionId":"<antigravity session>","cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<antigravity session>","modeId":"auto"}
   < session/prompt {"sessionId":"<antigravity session>","prompt":[{"type":"text","text":"Look at it"}]}
 
@@ -860,7 +860,7 @@ agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
 shell [-l] [-c] [agy conversations list --limit 0 --sort age] in ~ (environment 10)
 agy [conversations] [list] [--limit] [0] [--sort] [age] in ~ (environment 10)
 agy [acp] (environment 17)
-  < session/load {"sessionId":"<antigravity session>","cwd":"<project>","mcpServers":[]}
+  < session/load {"sessionId":"<antigravity session>","cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<antigravity session>","modeId":"plan"}
 
 ## antigravity: going on, planning first
@@ -920,7 +920,7 @@ codex [app-server] (environment 17)
 
 ## {"kind":"antigravity-chat","mode":"plan","prompt":"Look at it"}
 agy [acp] (environment 17)
-  < session/new {"cwd":"<project>","mcpServers":[]}
+  < session/new {"cwd":"<project>","mcpServers":[],"_meta":{"antigravity":{"systemPrompt":{"append":"This conversation is held in the chat of…"}}}}
   < session/set_mode {"sessionId":"<new id 1>","modeId":"plan"}
   < session/prompt {"sessionId":"<new id 1>","prompt":[{"type":"text","text":"Look at it"}]}
 

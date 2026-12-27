@@ -110,7 +110,18 @@ pub struct Profile {
     pub waits_field: Option<[String; 2]>,
     /// What the agent is told once the user approved its plan.
     pub approved: String,
+    /// The `_meta` a conversation is opened and loaded with: where the agent takes words for its
+    /// instructions, it is told there that the user talks to it in Pitwall's chat (`agy` tells its
+    /// model that its replies are read in a terminal or an editor); none: it isn't told.
+    #[serde(default)]
+    pub place: Option<Value>,
 }
+
+/// Where the user reads the agent. `agy` keeps these words with the conversation, so they hold
+/// for one that goes on in a terminal too.
+const PLACE: &str = "This conversation is held in the chat of Pitwall, a desktop app that runs you in the project's folder. The user \
+     writes to you in that chat, reads your replies there as Markdown, and answers your questions and permission requests there, not in a \
+     terminal or an editor, unless they say they went on with it elsewhere.";
 
 /// How the window draws a call the agent names itself, by the fields of its input.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,6 +163,7 @@ impl Profile {
             papers: Some("brain".into()),
             waits_field: Some(["ArtifactMetadata".into(), "RequestFeedback".into()]),
             approved: "Approved. Go ahead with the plan.".into(),
+            place: Some(json!({ "antigravity": { "systemPrompt": { "append": PLACE } } })),
         }
     }
 
@@ -175,6 +187,14 @@ impl Profile {
         };
         let mut parts = version.split(['.', '-', '+']).map(|part| part.parse::<u64>().unwrap_or(0));
         [parts.next().unwrap_or(0), parts.next().unwrap_or(0), parts.next().unwrap_or(0)] >= oldest
+    }
+
+    /// The params a conversation is opened or loaded with, `place` with them.
+    fn opening(&self, mut params: Value) -> Value {
+        if let Some(place) = &self.place {
+            params["_meta"] = place.clone();
+        }
+        params
     }
 
     /// The mode a chat runs in where nothing names one.
@@ -888,7 +908,7 @@ impl Shim {
                     return vec![Self::reply_core(&request, json!({}))];
                 }
                 let folders: Vec<&String> = self.folders.iter().chain([&folder]).collect();
-                let params = json!({ "sessionId": session, "cwd": self.setup.cwd, "mcpServers": [], "additionalDirectories": folders });
+                let params = self.setup.profile.opening(json!({ "sessionId": session, "cwd": self.setup.cwd, "mcpServers": [], "additionalDirectories": folders }));
                 self.reloading = true;
                 vec![self.rpc("session/load", params, Call::Folder { folder, request })]
             }
@@ -1407,11 +1427,15 @@ impl Shim {
                 }
                 let cwd = self.setup.cwd.clone();
                 match self.setup.opening.clone() {
-                    Opening::New => out.push(self.rpc("session/new", json!({ "cwd": cwd, "mcpServers": [] }), Call::Open)),
+                    Opening::New => {
+                        let params = self.setup.profile.opening(json!({ "cwd": cwd, "mcpServers": [] }));
+                        out.push(self.rpc("session/new", params, Call::Open));
+                    }
                     Opening::Load(session) if self.load => {
                         self.loading = true;
                         self.session = Some(session.clone());
-                        out.push(self.rpc("session/load", json!({ "sessionId": session, "cwd": cwd, "mcpServers": [] }), Call::Open));
+                        let params = self.setup.profile.opening(json!({ "sessionId": session, "cwd": cwd, "mcpServers": [] }));
+                        out.push(self.rpc("session/load", params, Call::Open));
                     }
                     Opening::Fork { from, at } if self.load => {
                         let mut params = json!({ "sessionId": from, "cwd": cwd, "mcpServers": [] });
@@ -1433,7 +1457,8 @@ impl Shim {
                 self.setup.opening = Opening::Load(session.clone());
                 self.session = Some(session.clone());
                 self.loading = true;
-                out.push(self.rpc("session/load", json!({ "sessionId": session, "cwd": self.setup.cwd, "mcpServers": [] }), Call::Open));
+                let params = self.setup.profile.opening(json!({ "sessionId": session, "cwd": self.setup.cwd, "mcpServers": [] }));
+                out.push(self.rpc("session/load", params, Call::Open));
             }
             // A load puts the session back into the agent's own mode and model: both are set again
             // before anything more goes.

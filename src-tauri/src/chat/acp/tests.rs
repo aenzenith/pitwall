@@ -28,6 +28,7 @@ fn fake(opening: Opening, mode: &str, model: Option<&str>) -> Shim {
         papers: None,
         waits_field: None,
         approved: String::new(),
+        place: None,
     };
     Shim::new(Setup { profile, opening, cwd: "/work".into(), model: model.map(str::to_string), mode: mode.into(), history: true, version: "1.0.0".into() })
 }
@@ -116,6 +117,7 @@ fn a_new_session_is_set_to_the_mode_and_the_model_asked_for_before_the_core_hear
     let open = sent(&out, "session/new").unwrap();
     assert_eq!(open["params"]["cwd"], "/work");
     assert_eq!(open["params"]["mcpServers"], json!([]));
+    assert_eq!(open["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], PLACE, "agy is told that the user reads it in Pitwall's chat");
     let out = shim.heard_agent(reply(&open["id"], agy_opened()));
     // Normal is agy's own `auto`: ACP opens every session in `default`.
     assert_eq!(sent(&out, "session/set_mode").unwrap()["params"]["modeId"], "auto");
@@ -148,6 +150,7 @@ fn a_loaded_conversation_is_replayed_into_its_past_and_set_to_its_mode_again() {
     let out = shim.heard_agent(reply(&sent(&out, "initialize").unwrap()["id"], agy_initialized()));
     let load = sent(&out, "session/load").unwrap().clone();
     assert_eq!(load["params"]["sessionId"], SESSION);
+    assert_eq!(load["params"]["_meta"]["antigravity"]["systemPrompt"]["append"], PLACE);
     let replay = [
         json!({ "sessionUpdate": "user_message_chunk", "content": { "type": "text", "text": "Create a file named a.txt containing hi." } }),
         json!({ "sessionUpdate": "tool_call", "toolCallId": "call_1", "name": "write_file", "status": "completed", "kind": "edit", "title": "File a.txt", "locations": [{ "path": "/work/a.txt" }], "rawInput": { "Path": "/work/a.txt", "Content": "hi" }, "rawOutput": {}, "content": [{ "type": "diff", "path": "/work/a.txt", "newText": "hi" }] }),
