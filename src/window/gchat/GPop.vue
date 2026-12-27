@@ -1,13 +1,18 @@
 <script setup lang="ts">
 // A small pane lifted over the page beside what asked for it: the box's menus and pickers, the
 // user's status. A press outside or Esc lets it go; it keeps inside the window.
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { inject, nextTick, onBeforeUnmount, onMounted, provide, ref } from "vue";
 
 import { lift, liftAttr } from "../../lib/hud/lift";
 import { composing } from "../../lib/platform";
 
 const props = withDefaults(defineProps<{ anchor: HTMLElement | null; w: number; label: string; up?: boolean; end?: boolean; /** Keeps the keyboard where it is (the names under `@`). */ quiet?: boolean }>(), { up: false, end: false, quiet: false });
 const emit = defineEmits<{ close: [] }>();
+
+/* One opened from within another (the status' emojis) lies a layer over it: the kit cuts what is under
+   a root out of the lower ones alone, and two of one layer show through each other. */
+const layer = inject<number>("gpop", 89) + 1;
+provide("gpop", layer);
 
 const pop = ref<HTMLElement | null>(null);
 const place = ref<Record<string, string>>({ width: `${props.w}px`, left: "0px", top: "0px", visibility: "hidden" });
@@ -60,7 +65,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="pop" :popover="liftAttr" class="gpop" tabindex="-1" data-hroot="menu" data-h="pane" data-cut="6 6 6 6" role="dialog" :aria-label="label" :style="place"><slot /></div>
+  <div ref="pop" :popover="liftAttr" class="gpop" tabindex="-1" data-hroot="menu" :data-z="layer" data-h="pane" data-cut="6 6 6 6" role="dialog" :aria-label="label" :style="place"><slot /></div>
 </template>
 
 <style scoped>
