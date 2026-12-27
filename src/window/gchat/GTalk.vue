@@ -13,16 +13,18 @@ import { t } from "../../lib/i18n";
 import { dayLabel } from "../../lib/mail";
 import { api, now } from "../../lib/store";
 import type { GChatMsg, GChatOut } from "../../lib/types";
+import ToEndButton from "../chat/ToEndButton.vue";
 import GAsk from "./GAsk.vue";
 import GComposer from "./GComposer.vue";
 import GMessage from "./GMessage.vue";
 import GSending from "./GSending.vue";
 
-const props = defineProps<{ space: string; small?: boolean; /** Another pane stands over it. */ covered?: boolean; /** A message to bring up as it opens. */ at?: string | null }>();
+const props = defineProps<{ space: string; small?: boolean; /** The layer of its way back to the end: over the page, or over the window it floats in. */ z?: number; /** Another pane stands over it. */ covered?: boolean; /** A message to bring up as it opens. */ at?: string | null }>();
 const emit = defineEmits<{ thread: [name: string] }>();
 
 const state = computed(() => talks.get(props.space) ?? null);
 const row = computed(() => rowOf(props.space));
+const root = ref<HTMLElement | null>(null);
 const list = ref<HTMLElement | null>(null);
 const inner = ref<HTMLElement | null>(null);
 const composer = ref<InstanceType<typeof GComposer> | null>(null);
@@ -105,7 +107,7 @@ async function onScroll(): Promise<void> {
   top = box.scrollTop;
   if (left >= EDGE && stuck && !up) return toEnd();
   stuck = left < EDGE;
-  away.value = left > box.clientHeight;
+  away.value = left >= 1;
   if (stuck) read();
   if (box.scrollTop < 160 && !olderAsk && state.value?.talk && !state.value.talk.end && !state.value.older) {
     olderAsk = true;
@@ -267,7 +269,7 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
 </script>
 
 <template>
-  <div class="tk" @dragenter="hasFiles($event) && ((over += 1), (dropping = true))" @dragleave="hasFiles($event) && (over -= 1) <= 0 && (dropping = false)" @dragover="hasFiles($event) && $event.preventDefault()" @drop="onDrop" @pointerdown="lookAt(space)">
+  <div ref="root" class="tk" @dragenter="hasFiles($event) && ((over += 1), (dropping = true))" @dragleave="hasFiles($event) && (over -= 1) <= 0 && (dropping = false)" @dragover="hasFiles($event) && $event.preventDefault()" @drop="onDrop" @pointerdown="lookAt(space)">
     <div v-if="side.stand === 'offline'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="wifi-off" :size="14" /><span>{{ t("gchat.talk.offline") }}</span></div>
     <div v-else-if="side.stand === 'expired'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="lock" :size="14" /><span>{{ t("gchat.talk.expired") }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="signIn">{{ t("gchat.signInAgain") }}</button></div>
     <div v-if="row?.offRecord" class="strip soft"><Icon name="clock" :size="13" /><span>{{ t("gchat.talk.offRecord") }}</span></div>
@@ -286,7 +288,7 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
         <GSending v-for="each in waiting" :key="each.id" :out="each" :small="small" />
       </div>
     </div>
-    <button v-if="away" type="button" class="down" data-h="btn" data-primary data-cut="4" :title="t('gchat.talk.toEnd')" :aria-label="t('gchat.talk.toEnd')" @click="toEnd"><Icon name="chevron-down" :size="14" /></button>
+    <div class="foot"><ToEndButton v-if="away && !covered" :z="z ?? 21" :within="root" @go="toEnd" /></div>
     <div v-for="(ask, at) in asked.slice(0, 1)" :key="ask.id" class="asked" data-h="pane" data-plain data-tone="claude" data-cut="7 7 7 7"><GAsk :ask="ask" :more="asked.length - 1 - at" /></div>
     <GComposer ref="composer" :key="space" :space="space" :hint="t('gchat.box.hint', { chat: row?.title ?? '' })" :small="small" @sent="toEnd" @edit-last="editLast" />
     <div v-if="dropping" class="drop" data-h="pane" data-plain><Icon name="upload" :size="20" /><b>{{ t("gchat.box.drop") }}</b></div>
@@ -392,16 +394,12 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
   overflow: auto;
   margin: 2px 14px 10px;
 }
-.down {
-  position: absolute;
-  right: 26px;
-  bottom: 122px;
-  width: 30px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  color: var(--text-strong);
+/* The messages' lower edge: the way back to the end stands over its middle. */
+.foot {
+  position: relative;
+  flex-shrink: 0;
+  height: 1px;
+  margin-top: -1px;
 }
 .drop {
   position: absolute;

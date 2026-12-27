@@ -11,7 +11,16 @@ import { follow } from "../../lib/hud/follow";
 import { lift, liftAttr } from "../../lib/hud/lift";
 import { t } from "../../lib/i18n";
 
+const props = withDefaults(defineProps<{ /** Its layer: over the surface it stands on, under what floats over that one. */ z?: number; /** Hidden while something else lies over `within` there: the top layer would show it through that. */ within?: HTMLElement | null }>(), { z: 45, within: null });
 const emit = defineEmits<{ go: [] }>();
+
+/** Where the button stands, the terminal panel or a window lies over its page. What the top layer
+ * holds (a dialog, a menu) is over the button by itself. */
+function buried(el: HTMLElement, box: DOMRect): boolean {
+  if (!props.within) return false;
+  const top = document.elementsFromPoint(box.left + box.width / 2, box.top - 28).find((each) => !el.contains(each));
+  return !!top && !props.within.contains(top) && !top.closest("dialog[open], :popover-open");
+}
 
 const button = ref<HTMLElement | null>(null);
 let unfollow = (): void => {};
@@ -22,7 +31,10 @@ watch(
     unfollow = () => {};
     if (!el) return;
     lift(el);
-    unfollow = follow(el, () => el.parentElement);
+    unfollow = follow(el, () => {
+      const foot = el.parentElement;
+      return foot && !buried(el, foot.getBoundingClientRect()) ? foot : null;
+    });
   },
   { flush: "post" },
 );
@@ -37,7 +49,7 @@ onBeforeUnmount(() => unfollow());
     :popover="liftAttr"
     data-hroot="window"
     data-hwhole
-    data-z="45"
+    :data-z="z"
     data-h="btn"
     data-primary
     :title="t('chat.toEnd')"

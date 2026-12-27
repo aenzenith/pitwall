@@ -6640,7 +6640,6 @@
   "gchat.talk.expired": "Die Anmeldung ist abgelaufen, deshalb kommen keine neuen Nachrichten an.",
   "gchat.talk.offline": "Google ist nicht erreichbar. Was du jetzt sendest, geht raus, sobald es wieder klappt.",
   "gchat.talk.offRecord": "Der Verlauf ist aus: Nachrichten verschwinden hier nach 24 Stunden.",
-  "gchat.talk.toEnd": "Zum Ende",
   "gchat.talk.notHere": "Diese Nachricht ist in diesem Chat nicht zu finden.",
   "gchat.thread.title": "Thread",
   "gchat.thread.count": {

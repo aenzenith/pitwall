@@ -6641,7 +6641,6 @@
   "gchat.talk.expired": "The sign-in is over, so new messages don't come in.",
   "gchat.talk.offline": "Google can't be reached. What you send waits until it can.",
   "gchat.talk.offRecord": "History is off: messages here disappear after 24 hours.",
-  "gchat.talk.toEnd": "Go to the end",
   "gchat.talk.notHere": "That message can't be found in this chat.",
   "gchat.thread.title": "Thread",
   "gchat.thread.count": {

@@ -6378,7 +6378,6 @@
   "gchat.talk.expired": "登录已过期，收不到新消息。",
   "gchat.talk.offline": "无法连接到 Google。你发送的消息会等到恢复连接后再发出。",
   "gchat.talk.offRecord": "历史记录已关闭：这里的消息会在 24 小时后消失。",
-  "gchat.talk.toEnd": "转到末尾",
   "gchat.talk.notHere": "在此聊天中找不到这条消息。",
   "gchat.thread.title": "消息串",
   "gchat.thread.count": {

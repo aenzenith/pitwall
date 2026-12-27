@@ -6378,7 +6378,6 @@
   "gchat.talk.expired": "サインインの期限が切れたため、新しいメッセージを受信できません。",
   "gchat.talk.offline": "Google に接続できません。送信したメッセージは、接続が戻るまで待機します。",
   "gchat.talk.offRecord": "履歴がオフのため、ここのメッセージは 24 時間後に消えます。",
-  "gchat.talk.toEnd": "最後に移動",
   "gchat.talk.notHere": "そのメッセージはこのチャットに見つかりません。",
   "gchat.thread.title": "スレッド",
   "gchat.thread.count": {

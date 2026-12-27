@@ -123,7 +123,7 @@ function left(el: Element): void {
       </header>
       <i class="hr" data-h="rule" data-k="1.25" aria-hidden="true"></i>
       <GThread v-if="thread && row" :key="thread" class="whole" :thread="thread" :space="row.space" @close="thread = ''" />
-      <GTalk v-else :key="floatAt" :space="floatAt" small @thread="thread = $event" />
+      <GTalk v-else :key="floatAt" :space="floatAt" small :z="60.005 + under(win.z) / 100" @thread="thread = $event" />
       <template v-if="!win.maximized"><span v-for="edge in EDGES" :key="edge" :class="['edge', edge]" aria-hidden="true" @pointerdown="begin($event, edge)" @pointermove="move" @pointerup="end" @pointercancel="end"></span></template>
     </section>
   </Transition>

@@ -6744,7 +6744,6 @@
   "gchat.talk.expired": "La sesión ha terminado, así que no llegan mensajes nuevos.",
   "gchat.talk.offline": "No se puede conectar con Google. Lo que envíes espera hasta que vuelva la conexión.",
   "gchat.talk.offRecord": "El historial está desactivado: los mensajes de este chat desaparecen a las 24 horas.",
-  "gchat.talk.toEnd": "Ir al final",
   "gchat.talk.notHere": "Ese mensaje no se encuentra en este chat.",
   "gchat.thread.title": "Hilo",
   "gchat.thread.count": {

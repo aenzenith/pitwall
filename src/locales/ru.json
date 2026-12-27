@@ -7167,7 +7167,6 @@
   "gchat.talk.expired": "Срок входа истёк, поэтому новые сообщения не приходят.",
   "gchat.talk.offline": "Нет связи с Google. Ваши сообщения уйдут, когда она появится.",
   "gchat.talk.offRecord": "История отключена: сообщения здесь исчезают через 24 часа.",
-  "gchat.talk.toEnd": "Перейти в конец",
   "gchat.talk.notHere": "Этого сообщения в чате не нашлось.",
   "gchat.thread.title": "Цепочка",
   "gchat.thread.count": {

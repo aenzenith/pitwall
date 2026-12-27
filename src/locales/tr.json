@@ -6587,7 +6587,6 @@
   "gchat.talk.expired": "Giriş süresi doldu, bu yüzden yeni mesajlar gelmiyor.",
   "gchat.talk.offline": "Google'a ulaşılamıyor. Gönderdiklerin bağlantı gelene kadar bekler.",
   "gchat.talk.offRecord": "Geçmiş kapalı: buradaki mesajlar 24 saat sonra silinir.",
-  "gchat.talk.toEnd": "Sona git",
   "gchat.talk.notHere": "Bu mesaj sohbette bulunamadı.",
   "gchat.thread.title": "Konu",
   "gchat.thread.count": {
