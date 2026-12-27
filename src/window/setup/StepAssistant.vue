@@ -9,6 +9,7 @@ import { HOST_NAMES } from "../../lib/checkpoint";
 import { clickupOn } from "../../lib/clickup";
 import { t } from "../../lib/i18n";
 import type { IntegrationId } from "../../lib/integrations";
+import { gchatSettings } from "../../lib/gchat/store";
 import { mailOn, mailSummary, needsUser } from "../../lib/mail";
 import { isMac, keys, TERMINAL_MOD } from "../../lib/platform";
 import { snapshot } from "../../lib/store";
@@ -115,6 +116,7 @@ const rows = computed<Row[]>(() => {
     { id: "clickup", name: t("clickup.name"), line: clickup, warn: !!cu?.connected && clickupOn(snap) && cu.refused },
     ...(isMac ? [{ id: "calendar" as const, name: t("calendar.name"), line: calendar, warn: false }] : []),
     { id: "mail", name: t("mail.nav"), line: mail, warn: mailOn.value && missing.length > 0 },
+    { id: "gchat", name: t("gchat.nav"), line: !gchatSettings.value.on ? t("gchat.settings.off") : (gchatSettings.value.account?.address ?? t("gchat.notConnected")), warn: false },
   ];
 });
 
@@ -193,7 +195,7 @@ function onListKey(event: KeyboardEvent): void {
               <HostMark v-if="row.id === 'bitbucket' || row.id === 'github'" :host="row.id" :size="18" />
               <ClickUpMark v-else-if="row.id === 'clickup'" :size="18" />
               <CalendarMark v-else-if="row.id === 'calendar'" :size="18" />
-              <Icon v-else name="mail" :size="18" />
+              <Icon v-else :name="row.id === 'gchat' ? 'chat' : 'mail'" :size="18" />
             </span>
             <span class="itext">
               <span class="iname">{{ row.name }}</span>

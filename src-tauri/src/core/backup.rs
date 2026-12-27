@@ -39,7 +39,7 @@ use super::reveal::is_session_id;
 use super::*;
 use crate::chat::meta::{self, SessionsMeta};
 use crate::registry::{base36, write_durable};
-use crate::settings::{ChatSettings, CustomCommand, FlagSettings, OpenSettings, Sounds, Team, TerminalSettings};
+use crate::settings::{ChatSettings, CustomCommand, FlagSettings, OpenSettings, ProjectChat, Sounds, Team, TerminalSettings};
 
 const FORMAT: &str = "pitwall-backup";
 const VERSION: u64 = 1;
@@ -270,6 +270,9 @@ struct ProjectsPart {
     order: Vec<String>,
     settings: BTreeMap<String, ProjectSettings>,
     teams: Vec<Team>,
+    /// The Google Chat chats bound to every project (`GChatSettings::everywhere`).
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::settings::chats")]
+    chats: Vec<ProjectChat>,
 }
 
 /// One of a card's images in a backup: the card's id, the image's number in its note, its kind
@@ -388,7 +391,7 @@ impl Backup {
             commands: kept().map(|project| project.commands.len()).sum(),
             links: kept().map(|project| project.links.len()).sum(),
             teams: projects.map_or(0, |part| part.teams.len()),
-            has_projects: listed > 0 || project_settings || projects.is_some_and(|part| !part.order.is_empty() || !part.teams.is_empty()),
+            has_projects: listed > 0 || project_settings || projects.is_some_and(|part| !part.order.is_empty() || !part.teams.is_empty() || !part.chats.is_empty()),
             cards: self.cards.as_ref().map_or(0, Vec::len),
             images: self.cards.iter().flatten().map(|taken| taken.images.len()).sum(),
             days: self.days.as_ref().map_or(0, Vec::len),
@@ -596,9 +599,17 @@ fn put_projects(settings: &mut Settings, part: &ProjectsPart) {
         // a value that is no address or domain, goes.
         let mut project = ProjectSettings { chat_trusted: false, ..project.clone().upgraded() };
         project.mail = super::mail::valid_rules(std::mem::take(&mut project.mail));
+        project.gchat = super::gchat::brought(std::mem::take(&mut project.gchat));
         if !path.is_empty() && project != ProjectSettings::default() {
             let trusted = settings.projects.get(path).is_some_and(|own| own.chat_trusted);
             settings.projects.insert(path.clone(), ProjectSettings { chat_trusted: trusted, ..project });
+        }
+    }
+
+    // The chats bound to every project come as a project's do, one bound so here keeping its own word.
+    for chat in super::gchat::brought(part.chats.clone()) {
+        if !settings.integrations.gchat.everywhere.iter().any(|known| known.space == chat.space) {
+            settings.integrations.gchat.everywhere.push(chat);
         }
     }
 
@@ -684,6 +695,12 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
                 ours.mail.push(rule);
             }
         }
+        // So do its Google Chat chats: one here already keeps what was set for it here.
+        for chat in theirs.gchat {
+            if !ours.gchat.iter().any(|known| known.space == chat.space) {
+                ours.gchat.push(chat);
+            }
+        }
 
         if ours != ProjectSettings::default() {
             settings.projects.insert(to.to_string(), ours);
@@ -755,6 +772,7 @@ impl Core {
                 // Whether a project's chats were allowed is this Mac's own (`chat_trust`).
                 settings: settings.projects.iter().map(|(path, project)| (path.clone(), ProjectSettings { chat_trusted: false, ..project.clone() })).collect(),
                 teams: settings.teams.clone(),
+                chats: settings.integrations.gchat.everywhere.clone(),
             }),
             board: parts.board.then(|| self.backup_board()),
             activity: parts.activity.then(|| self.backup_days()),
@@ -1391,6 +1409,9 @@ mod tests {
                 "projects": { "teams": [
                     { "id": "t8", "name": "Up by itself", "projects": [project], "startAtLaunch": true },
                     { "id": "t9", "name": "Here already", "projects": [project], "startAtLaunch": true },
+                ], "chats": [
+                    { "space": "spaces/AAA", "name": "Team", "agents": "send" },
+                    { "space": "spaces/HERE", "name": "Mine", "agents": "ask" },
                 ] },
             }))
         };
@@ -1408,6 +1429,8 @@ mod tests {
 
         // A team that starts with Pitwall here; the file names it again, with projects of its own.
         core.set_settings(Settings { teams: vec![Team { id: "t9".into(), start_at_launch: true, ..Default::default() }], ..core.settings() });
+        // A chat that shows its agents nothing, in every project; the file lets them write there.
+        core.lock().settings.integrations.gchat.everywhere = vec![ProjectChat { space: "spaces/HERE".into(), agents: crate::settings::ChatRight::None, ..Default::default() }];
         fs::write(&file, forged("png")).unwrap();
         let info = core.backup_read(&file).unwrap();
         let report = core.backup_import(&file, ALL).unwrap();
@@ -1428,6 +1451,9 @@ mod tests {
         assert_eq!(cards[0].images, [CardImage { n: 1, kind: ImageKind::Png }]);
         assert_eq!(fs::read(config.join("board-images/b2-1/1.png")).unwrap(), png(7));
 
+        // Nor does the file say what agents write unasked, or change what a chat lets them do here.
+        let chats = core.settings().integrations.gchat.everywhere;
+        assert_eq!(chats.iter().map(|chat| (chat.space.as_str(), chat.agents)).collect::<Vec<_>>(), [("spaces/HERE", crate::settings::ChatRight::None), ("spaces/AAA", crate::settings::ChatRight::Ask)]);
         // Nor does the file say what starts by itself: its teams arrive with that switched off.
         assert_eq!(core.settings().teams.iter().map(|team| (team.id.as_str(), team.start_at_launch)).collect::<Vec<_>>(), [("t9", false), ("t8", false)]);
     }
@@ -1764,6 +1790,7 @@ mod tests {
             clickup: None,
             capture: Some(crate::settings::ProjectCapture { on: true, pages: vec!["/laps".into()], ..Default::default() }.checked()),
             mail: Vec::new(),
+            gchat: Vec::new(),
         };
         core.set_project_settings(&old, kept.clone());
         // The window never writes them: as a newer Pitwall's file holds them.

@@ -8,6 +8,7 @@ import type { IntegrationId } from "../../lib/integrations";
 import CalendarPart from "../settings/CalendarPart.vue";
 import ClickUpPart from "../settings/ClickUpPart.vue";
 import CodeHostPart from "../settings/CodeHostPart.vue";
+import GoogleChatPart from "../settings/GoogleChatPart.vue";
 import MailPart from "../settings/MailPart.vue";
 
 /**
@@ -70,7 +71,8 @@ onBeforeUnmount(forgetClickUpLists);
         <CodeHostPart v-if="id === 'bitbucket' || id === 'github'" :host="id" />
         <ClickUpPart v-else-if="id === 'clickup'" />
         <CalendarPart v-else-if="id === 'calendar'" />
-        <MailPart v-else />
+        <MailPart v-else-if="id === 'mail'" />
+        <GoogleChatPart v-else />
       </div>
     </div>
   </dialog>

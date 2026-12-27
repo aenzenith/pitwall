@@ -65,6 +65,7 @@ mod net;
 mod handover;
 mod line;
 mod mail;
+mod gchat;
 mod canvas;
 mod capture;
 
@@ -274,6 +275,25 @@ fn handle_event(app: &AppHandle, event: CoreEvent) {
         CoreEvent::RevealMail(id) => {
             tray::show_main(app);
             let _ = app.emit("reveal-mail", serde_json::json!({ "id": id }));
+        }
+        // Only the window shows Google Chat: its list, a chat, what is on its way, the agents' cards.
+        CoreEvent::GChatChanged => {
+            let _ = app.emit_to(MAIN, "gchat-changed", ());
+        }
+        CoreEvent::GChatTalk(space) => {
+            let _ = app.emit_to(MAIN, "gchat-talk", serde_json::json!({ "space": space }));
+        }
+        CoreEvent::GChatOutbox(outbox) => {
+            let _ = app.emit_to(MAIN, "gchat-outbox", outbox);
+        }
+        CoreEvent::GChatAsks(asks) => {
+            let _ = app.emit_to(MAIN, "gchat-asks", asks);
+        }
+        // A click on a message's banner: the Google Chat page, on that chat; held for the main
+        // window's page until it listens, as a page is.
+        CoreEvent::RevealGChat(space) => {
+            tray::show_main(app);
+            let _ = app.emit("reveal-gchat", serde_json::json!({ "space": space }));
         }
         // A click on the banner of a task's comment: the board, that card's task open; held for the
         // main window's page until it listens, as a page is.
@@ -1160,6 +1180,71 @@ pub fn run() {
             commands::mail_card_open,
             commands::mail_agent_draft,
             commands::mail_agent_cancel,
+            commands::gchat_set_on,
+            commands::gchat_option,
+            commands::gchat_client_set,
+            commands::gchat_client_remove,
+            commands::gchat_sign_in,
+            commands::gchat_sign_out,
+            commands::gchat_open,
+            commands::gchat_talk,
+            commands::gchat_older,
+            commands::gchat_thread,
+            commands::gchat_read,
+            commands::gchat_read_thread,
+            commands::gchat_feed,
+            commands::gchat_edit,
+            commands::gchat_delete,
+            commands::gchat_react,
+            commands::gchat_reactors,
+            commands::gchat_send,
+            commands::gchat_retry,
+            commands::gchat_discard,
+            commands::gchat_attach_bytes,
+            commands::gchat_media,
+            commands::gchat_gif,
+            commands::gchat_photo,
+            commands::gchat_info,
+            commands::gchat_space_edit,
+            commands::gchat_member_add,
+            commands::gchat_member_role,
+            commands::gchat_member_remove,
+            commands::gchat_leave,
+            commands::gchat_space_tell,
+            commands::gchat_pins,
+            commands::gchat_pin,
+            commands::gchat_shared,
+            commands::gchat_space_new,
+            commands::gchat_talk_with,
+            commands::gchat_people,
+            commands::gchat_names_in,
+            commands::gchat_section,
+            commands::gchat_status,
+            commands::gchat_emojis,
+            commands::gchat_emoji_new,
+            commands::gchat_emoji_remove,
+            commands::gchat_meet,
+            commands::gchat_drive,
+            commands::gchat_bind,
+            commands::gchat_unbind,
+            commands::gchat_answer,
+            commands::gchat_draft,
+            commands::gchat_view,
+            commands::gchat_side,
+            commands::gchat_watch,
+            commands::gchat_sign_in_cancel,
+            commands::gchat_outbox,
+            commands::gchat_attach_keep,
+            commands::gchat_attach_drop,
+            commands::gchat_attach_picture,
+            commands::gchat_page,
+            commands::gchat_asks,
+            commands::gchat_ask_picture,
+            commands::gchat_draft_cancel,
+            commands::gchat_search,
+            commands::gchat_attach_pick,
+            commands::gchat_file_save,
+            commands::gchat_file_reveal,
             commands::canvas_window,
             commands::canvas_toggle,
             commands::canvas_pass,

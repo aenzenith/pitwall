@@ -34,6 +34,7 @@ const FIELDS: &[(&str, &[Field])] = &[
     ("board_add", &[("title", false, TITLE_MAX), ("note", true, NOTE_MAX)]),
     ("board_edit", &[("title", false, TITLE_MAX), ("note", true, NOTE_MAX)]),
     ("clickup_comment", &[("text", true, COMMENT_MAX)]),
+    ("gchat_send", &[("text", true, COMMENT_MAX)]),
 ];
 
 /// One argument of an act the user may correct on the card, with its words now.

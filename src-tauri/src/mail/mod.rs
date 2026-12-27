@@ -230,7 +230,7 @@ fn now_ms() -> u64 {
 }
 
 /// A failed HTTP request as a reason: its time ran out, or the network failed it.
-fn http_problem(error: &ureq::Error) -> Problem {
+pub(crate) fn http_problem(error: &ureq::Error) -> Problem {
     match error {
         ureq::Error::Timeout(_) => Problem::Timeout,
         ureq::Error::Tls(_) | ureq::Error::NativeTls(_) => Problem::Tls,

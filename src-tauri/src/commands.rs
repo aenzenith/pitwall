@@ -3736,3 +3736,402 @@ pub fn canvas_browser(app: AppHandle, page: String) -> Result<(), String> {
 pub fn canvas_hide(app: AppHandle) {
     crate::canvas::hide(&app);
 }
+
+/* ---------- Google Chat (Settings › Integrations › Google Chat, its page; `core/gchat/`) ---------- */
+
+use crate::core::{GChatFound, GChatHeld, GChatTalk, GChatUnsent, GChatView};
+use crate::gchat::Problem as ChatProblem;
+
+/// A Google Chat call that may wait on Google (or the user, in a dialog): off the main thread. Its
+/// failure is a fixed reason, never Google's text.
+async fn gchat_off_thread<T: Send + 'static>(app: AppHandle, call: impl FnOnce(std::sync::Arc<Core>) -> Result<T, ChatProblem> + Send + 'static) -> Result<T, ChatProblem> {
+    let core = std::sync::Arc::clone(&app.state::<AppState>().core);
+    tauri::async_runtime::spawn_blocking(move || call(core)).await.map_err(|_| ChatProblem::Server)?
+}
+
+/// Google Chat's switch; off, everything read goes and the sign-in stays.
+#[tauri::command]
+pub async fn gchat_set_on(app: AppHandle, on: bool) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| Ok(core.gchat_set_on(on))).await
+}
+
+/// `notify` (`mentions`, `all`, `off`), `notifyText`, `overview` or `bar`.
+#[tauri::command]
+pub async fn gchat_option(app: AppHandle, key: String, value: serde_json::Value) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_option(&key, &value)).await
+}
+
+/// The user's own Google client, into the keyring; its secret never comes back.
+#[tauri::command]
+pub async fn gchat_client_set(app: AppHandle, id: String, secret: String) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_client_set(&id, &secret)).await
+}
+
+#[tauri::command]
+pub async fn gchat_client_remove(app: AppHandle) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_client_remove()).await
+}
+
+/// The sign-in with Google in the browser (5 minutes at most).
+#[tauri::command]
+pub async fn gchat_sign_in(app: AppHandle) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_sign_in()).await
+}
+
+#[tauri::command]
+pub async fn gchat_sign_out(app: AppHandle) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_sign_out()).await
+}
+
+/// A chat brought on screen, its messages read.
+#[tauri::command]
+pub async fn gchat_open(app: AppHandle, space: String) -> Result<GChatTalk, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_open(&space)).await
+}
+
+/// What is held of a chat on screen; nothing is asked of Google while it is held.
+#[tauri::command]
+pub async fn gchat_talk(app: AppHandle, space: String) -> Result<GChatTalk, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_talk(&space)).await
+}
+
+/// The messages before those held.
+#[tauri::command]
+pub async fn gchat_older(app: AppHandle, space: String) -> Result<GChatTalk, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_older(&space)).await
+}
+
+/// One thread whole.
+#[tauri::command]
+pub async fn gchat_thread(app: AppHandle, thread: String) -> Result<GChatTalk, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_thread(&thread)).await
+}
+
+/// A chat read, or unread from message `from` on.
+#[tauri::command]
+pub async fn gchat_read(app: AppHandle, space: String, from: Option<String>) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_read(&space, from.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn gchat_read_thread(app: AppHandle, thread: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_read_thread(&thread)).await
+}
+
+/// Every chat's `mentions` or `unread`.
+#[tauri::command]
+pub async fn gchat_feed(app: AppHandle, which: String, token: Option<String>) -> Result<GChatFound, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_feed(&which, token.as_deref())).await
+}
+
+/// The user's own message, in other words.
+#[tauri::command]
+pub async fn gchat_edit(app: AppHandle, message: String, text: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_edit(&message, &text)).await
+}
+
+#[tauri::command]
+pub async fn gchat_delete(app: AppHandle, message: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_delete(&message)).await
+}
+
+/// The user's reaction put on, or taken off when it is there.
+#[tauri::command]
+pub async fn gchat_react(app: AppHandle, message: String, emoji: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_react(&message, &emoji, false)).await
+}
+
+/// Who reacted, each with the emoji.
+#[tauri::command]
+pub async fn gchat_reactors(app: AppHandle, message: String) -> Result<Vec<(String, crate::core::GChatPerson)>, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_reactors(&message)).await
+}
+
+/// A message put on its way, once under its id.
+#[tauri::command]
+pub async fn gchat_send(app: AppHandle, compose: crate::core::GChatCompose) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_send(compose)).await
+}
+
+#[tauri::command]
+pub async fn gchat_retry(app: AppHandle, id: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_retry(&id)).await
+}
+
+/// A message that didn't go let go of; its words and files come back.
+#[tauri::command]
+pub async fn gchat_discard(app: AppHandle, id: String) -> Result<GChatUnsent, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_discard(&id)).await
+}
+
+/// A file pasted or dropped, held in memory until the message goes.
+#[tauri::command]
+pub async fn gchat_attach_bytes(app: AppHandle, name: String, data: String) -> Result<GChatHeld, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_attach_bytes(&name, &data)).await
+}
+
+/// A message's picture, as a `data:` address.
+#[tauri::command]
+pub async fn gchat_media(app: AppHandle, message: String, index: usize) -> Result<String, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_media(&message, index)).await
+}
+
+#[tauri::command]
+pub async fn gchat_gif(app: AppHandle, message: String, index: usize) -> Result<Option<String>, ChatProblem> {
+    gchat_off_thread(app, move |core| Ok(core.gchat_gif(&message, index))).await
+}
+
+/// Someone's picture, from Google's own hosts alone.
+#[tauri::command]
+pub async fn gchat_photo(app: AppHandle, user: String) -> Result<Option<String>, ChatProblem> {
+    gchat_off_thread(app, move |core| Ok(core.gchat_photo(&user))).await
+}
+
+/// A chat's details and its members.
+#[tauri::command]
+pub async fn gchat_info(app: AppHandle, space: String) -> Result<crate::core::GChatSpaceInfo, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_info(&space)).await
+}
+
+/// A space's `name`, `description`, `guidelines`, `emoji` or `history`.
+#[tauri::command]
+pub async fn gchat_space_edit(app: AppHandle, space: String, what: String, to: String) -> Result<crate::core::GChatSpaceInfo, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_space_edit(&space, &what, &to)).await
+}
+
+#[tauri::command]
+pub async fn gchat_member_add(app: AppHandle, space: String, people: Vec<String>) -> Result<crate::core::GChatSpaceInfo, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_member_add(&space, &people)).await
+}
+
+#[tauri::command]
+pub async fn gchat_member_role(app: AppHandle, member: String, role: String) -> Result<crate::core::GChatSpaceInfo, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_member_role(&member, &role)).await
+}
+
+#[tauri::command]
+pub async fn gchat_member_remove(app: AppHandle, member: String) -> Result<crate::core::GChatSpaceInfo, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_member_remove(&member)).await
+}
+
+#[tauri::command]
+pub async fn gchat_leave(app: AppHandle, space: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_leave(&space)).await
+}
+
+/// How a chat tells of itself, at Google.
+#[tauri::command]
+pub async fn gchat_space_tell(app: AppHandle, space: String, setting: Option<String>, muted: Option<bool>) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_space_tell(&space, setting.as_deref(), muted)).await
+}
+
+#[tauri::command]
+pub async fn gchat_pins(app: AppHandle, space: String) -> Result<Vec<crate::core::GChatMsg>, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_pins(&space)).await
+}
+
+#[tauri::command]
+pub async fn gchat_pin(app: AppHandle, message: String, on: bool) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_pin(&message, on)).await
+}
+
+/// The messages of a chat with files, or with links.
+#[tauri::command]
+pub async fn gchat_shared(app: AppHandle, space: String, links: bool, token: Option<String>) -> Result<GChatFound, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_shared(&space, links, token.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn gchat_space_new(app: AppHandle, form: crate::core::GChatNewSpace) -> Result<String, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_space_new(&form)).await
+}
+
+/// A direct message or a group chat with these people, the one there is when there is one.
+#[tauri::command]
+pub async fn gchat_talk_with(app: AppHandle, people: Vec<String>, id: String) -> Result<String, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_talk_with(&people, &id)).await
+}
+
+#[tauri::command]
+pub async fn gchat_people(app: AppHandle, query: String) -> Result<Vec<crate::core::GChatPerson>, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_people(&query)).await
+}
+
+/// Whom a message there may name.
+#[tauri::command]
+pub async fn gchat_names_in(app: AppHandle, space: String) -> Result<Vec<crate::core::GChatPerson>, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_names_in(&space)).await
+}
+
+/// A section of the list made, renamed, moved, deleted, or a chat put into it.
+#[tauri::command]
+pub async fn gchat_section(app: AppHandle, what: String, section: String, name: String, order: Option<i64>, space: Option<String>) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_section(&what, &section, &name, order, space.as_deref())).await
+}
+
+/// The user's own status.
+#[tauri::command]
+pub async fn gchat_status(app: AppHandle, change: crate::core::GChatStatusChange) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_status(&change)).await
+}
+
+/// The company's own emojis.
+#[tauri::command]
+pub async fn gchat_emojis(app: AppHandle) -> Result<Vec<serde_json::Value>, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_emojis()).await
+}
+
+#[tauri::command]
+pub async fn gchat_emoji_new(app: AppHandle, name: String, token: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_emoji_new(&name, &token)).await
+}
+
+#[tauri::command]
+pub async fn gchat_emoji_remove(app: AppHandle, name: String) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_emoji_remove(&name)).await
+}
+
+/// A new Meet meeting's link.
+#[tauri::command]
+pub async fn gchat_meet(app: AppHandle, access: String) -> Result<String, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_meet(&access)).await
+}
+
+/// Files picked in Google's own picker, in the browser.
+#[tauri::command]
+pub async fn gchat_drive(app: AppHandle) -> Result<Vec<crate::core::GChatDrive>, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_drive()).await
+}
+
+/// A chat bound to a project, with what its agents may do there.
+#[tauri::command]
+pub async fn gchat_bind(app: AppHandle, space: String, path: String, agents: crate::settings::ChatRight) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_bind(&space, &path, agents)).await
+}
+
+#[tauri::command]
+pub async fn gchat_unbind(app: AppHandle, space: String, path: String) -> Result<GChatView, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_unbind(&space, &path)).await
+}
+
+/// The user's word on a message an agent wants to send.
+#[tauri::command]
+pub async fn gchat_answer(app: AppHandle, id: String, answer: crate::core::GChatAnswered) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_answer(&id, &answer)).await
+}
+
+/// A reply written by an agent, for the box; never sent by itself.
+#[tauri::command]
+pub async fn gchat_draft(app: AppHandle, space: String, thread: Option<String>, path: Option<String>, note: String) -> Result<String, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_draft(&space, thread.as_deref(), path.as_deref(), &note)).await
+}
+
+#[tauri::command]
+pub fn gchat_view(state: State<'_, AppState>) -> GChatView {
+    state.core.gchat_view()
+}
+
+/// The list beside the chats: every chat, the sections, the user's own status.
+#[tauri::command]
+pub fn gchat_side(state: State<'_, AppState>) -> serde_json::Value {
+    state.core.gchat_side()
+}
+
+/// Which chat is on screen, and whether Pitwall's window is in front.
+#[tauri::command]
+pub fn gchat_watch(state: State<'_, AppState>, space: Option<String>, front: bool) {
+    state.core.gchat_watch(space.as_deref(), front);
+}
+
+#[tauri::command]
+pub fn gchat_sign_in_cancel(state: State<'_, AppState>) {
+    state.core.gchat_sign_in_cancel();
+}
+
+#[tauri::command]
+pub fn gchat_outbox(state: State<'_, AppState>) -> Vec<crate::core::GChatOut> {
+    state.core.gchat_outbox()
+}
+
+/// The files a box still holds.
+#[tauri::command]
+pub fn gchat_attach_keep(state: State<'_, AppState>, tokens: Vec<String>) {
+    state.core.gchat_attach_keep(&tokens);
+}
+
+#[tauri::command]
+pub fn gchat_attach_drop(state: State<'_, AppState>, token: String) {
+    state.core.gchat_attach_drop(&token);
+}
+
+#[tauri::command]
+pub fn gchat_attach_picture(state: State<'_, AppState>, token: String) -> Option<String> {
+    state.core.gchat_attach_picture(&token)
+}
+
+/// A chat's or a message's address in Google Chat.
+#[tauri::command]
+pub fn gchat_page(state: State<'_, AppState>, name: String) -> Result<String, ChatProblem> {
+    state.core.gchat_page(&name)
+}
+
+/// The messages of agents that wait on the user.
+#[tauri::command]
+pub fn gchat_asks(state: State<'_, AppState>) -> Vec<crate::core::GChatAsk> {
+    state.core.gchat_asks()
+}
+
+#[tauri::command]
+pub fn gchat_ask_picture(state: State<'_, AppState>, id: String, index: usize) -> Option<String> {
+    state.core.gchat_ask_picture(&id, index)
+}
+
+#[tauri::command]
+pub fn gchat_draft_cancel(state: State<'_, AppState>) {
+    state.core.gchat_draft_cancel();
+}
+
+/// Words looked for in every chat, or in one: `from` a user, `has` a `file` or a `link`, between
+/// two moments.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn gchat_search(app: AppHandle, query: String, space: Option<String>, from: Option<String>, has: Option<String>, since: Option<u64>, until: Option<u64>, token: Option<String>) -> Result<GChatFound, ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_search(&query, space.as_deref(), from.as_deref(), has.as_deref(), since, until, token.as_deref())).await
+}
+
+/// Files the user picks in the system's dialog, held in memory until the message goes.
+#[tauri::command]
+pub async fn gchat_attach_pick(app: AppHandle) -> Result<Vec<GChatHeld>, ChatProblem> {
+    let dialogs = app.clone();
+    gchat_off_thread(app, move |core| {
+        let picked = dialogs.dialog().file().set_title(t!("core.dialog.gchatAttach")).blocking_pick_files().unwrap_or_default();
+        core.gchat_attach(picked.into_iter().filter_map(|file| file.into_path().ok()).collect())
+    })
+    .await
+}
+
+/// An attachment saved where the user picks in the system's dialog, under a name made safe: the
+/// file's name, none when the dialog was cancelled. The page never names a path.
+#[tauri::command]
+pub async fn gchat_file_save(app: AppHandle, message: String, index: usize) -> Result<Option<String>, ChatProblem> {
+    let dialogs = app.clone();
+    gchat_off_thread(app, move |core| {
+        let name = core.gchat_file_name(&message, index)?;
+        let mut dialog = dialogs.dialog().file().set_title(t!("core.dialog.gchatSave")).set_file_name(&name);
+        if let Some(downloads) = dirs::download_dir().filter(|dir| dir.is_dir()) {
+            dialog = dialog.set_directory(downloads);
+        }
+        let Some(file) = dialog.blocking_save_file().and_then(|file| file.into_path().ok()) else {
+            return Ok(None);
+        };
+        core.gchat_file_save(&message, index, &file)?;
+        Ok(file.file_name().map(|name| name.to_string_lossy().into_owned()))
+    })
+    .await
+}
+
+/// The attachment saved last, in Finder (Explorer, the file manager).
+#[tauri::command]
+pub fn gchat_file_reveal(state: State<'_, AppState>) -> bool {
+    state.core.gchat_saved().filter(|file| file.is_file()).is_some_and(|file| tauri_plugin_opener::reveal_item_in_dir(file).is_ok())
+}

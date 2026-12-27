@@ -13,8 +13,23 @@ import { t } from "../../lib/i18n";
 import { editorHtml, pastedHtml, plainHtml, toMarkdown } from "../../lib/mailMarkdown";
 import { composing, isMac } from "../../lib/platform";
 
-const props = defineProps<{ modelValue: string; placeholder: string; label: string }>();
-const emit = defineEmits<{ "update:modelValue": [markdown: string] }>();
+const props = withDefaults(
+  defineProps<{
+    modelValue: string;
+    placeholder: string;
+    label: string;
+    /** Its bar of marks shows (Google Chat's box shows it on its "Aa" button). */
+    bar?: boolean;
+    /** A line of its own ground's (Google Chat's box): no field around it, one line tall when empty. */
+    slim?: boolean;
+    /** Draws the text it is given, where it holds more than Markdown (Google Chat's own tags). */
+    drawn?: (markdown: string) => string;
+    /** Hears a key first; true: it was its own. */
+    heard?: (event: KeyboardEvent) => boolean;
+  }>(),
+  { bar: true, slim: false, drawn: undefined, heard: undefined },
+);
+const emit = defineEmits<{ "update:modelValue": [markdown: string]; files: [files: File[]]; caret: [] }>();
 
 type Tool = "bold" | "italic" | "strike" | "link" | "bullets" | "numbers" | "quote" | "code";
 
@@ -43,7 +58,7 @@ const on = reactive<Record<Tool, boolean>>({ bold: false, italic: false, strike:
 
 function draw(markdown: string): void {
   if (!box.value) return;
-  box.value.innerHTML = editorHtml(markdown);
+  box.value.innerHTML = (props.drawn ?? editorHtml)(markdown);
   shown = markdown;
   empty.value = !markdown.trim();
 }
@@ -96,6 +111,7 @@ function stateNow(): void {
   const selection = document.getSelection();
   if (!selection || !inBox(selection.anchorNode)) return;
   const anchor = selection.anchorNode;
+  emit("caret");
   on.bold = document.queryCommandState("bold");
   on.italic = document.queryCommandState("italic");
   on.strike = document.queryCommandState("strikeThrough");
@@ -356,6 +372,7 @@ function linkKey(event: KeyboardEvent): void {
 
 function keydown(event: KeyboardEvent): void {
   if (composing(event)) return;
+  if (props.heard?.(event)) return;
   const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (mod && !event.altKey) {
     const tool = TOOLS.find((each) => each.code === event.code && each.shift === event.shiftKey);
@@ -367,9 +384,18 @@ function keydown(event: KeyboardEvent): void {
       return;
     }
   }
-  if (event.key === "Enter" && !event.shiftKey && !mod && !event.altKey && leaveBlock(event)) {
-    changed();
-    return;
+  // In the slim box Return is the message's: ⇧Return does what Return does here.
+  if (event.key === "Enter" && event.shiftKey === props.slim && !mod && !event.altKey) {
+    if (leaveBlock(event)) {
+      changed();
+      return;
+    }
+    if (props.slim) {
+      event.preventDefault();
+      exec("insertParagraph");
+      changed();
+      return;
+    }
   }
   // Tab in a list moves its item in or out; elsewhere it leaves the text, as in any field.
   if (event.key === "Tab" && !mod && !event.altKey && !event.metaKey && !event.ctrlKey) {
@@ -401,7 +427,10 @@ function insertPasted(data: DataTransfer | null): boolean {
 
 function paste(event: ClipboardEvent): void {
   event.preventDefault();
-  insertPasted(event.clipboardData);
+  const files = [...(event.clipboardData?.files ?? [])];
+  // A copied picture comes with its HTML beside it: the picture is what was copied.
+  if (props.slim && files.length && !event.clipboardData?.getData("text/plain").trim()) emit("files", files);
+  else insertPasted(event.clipboardData);
 }
 
 function drop(event: DragEvent): void {
@@ -409,6 +438,7 @@ function drop(event: DragEvent): void {
   // paste does, at the place it was let go.
   if (event.dataTransfer?.types.includes("Files")) {
     event.preventDefault();
+    if (props.slim) emit("files", [...event.dataTransfer.files]);
     return;
   }
   if (draggingInside) return;
@@ -437,7 +467,49 @@ function click(event: MouseEvent): void {
   if ((event.target as HTMLElement | null)?.closest("a")) event.preventDefault();
 }
 
+/** The words before the caret in its own run of text: what `@` and `:` are typed into. */
+function before(): string {
+  const selection = document.getSelection();
+  const node = selection?.isCollapsed ? selection.anchorNode : null;
+  if (!node || !inBox(node) || node.nodeType !== Node.TEXT_NODE || closest(node, "code, pre")) return "";
+  return (node.textContent ?? "").slice(0, selection?.anchorOffset ?? 0);
+}
+
+/** HTML of the app's own making (a chip, an emoji) at the caret, in place of the `cut` letters
+ * before it. */
+function insert(html: string, cut = 0): void {
+  box.value?.focus();
+  const selection = document.getSelection();
+  if (!selection || !inBox(selection.anchorNode)) {
+    if (kept && inBox(kept.startContainer)) giveSelection();
+  }
+  for (let at = 0; at < cut; at += 1) selection?.modify("extend", "backward", "character");
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+  if (!range || !inBox(range.startContainer)) return;
+  range.deleteContents();
+  const holder = document.createElement("template");
+  holder.innerHTML = html;
+  const last = holder.content.lastChild;
+  // An empty line's own `<br>` would stand after what comes in.
+  const line = range.startContainer instanceof HTMLElement && inBox(range.startContainer) ? range.startContainer : null;
+  if (line && line.childNodes.length === 1 && line.firstChild?.nodeName === "BR") line.replaceChildren();
+  range.insertNode(holder.content);
+  if (last) {
+    const after = document.createRange();
+    if (last.nodeType === Node.TEXT_NODE) after.setStart(last, last.textContent?.length ?? 0);
+    else after.setStartAfter(last);
+    after.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(after);
+  }
+  changed();
+}
+
 defineExpose({
+  before,
+  insert,
+  keep: keepSelection,
+  el: box,
   focus(): void {
     if (!box.value) return;
     box.value.focus();
@@ -463,7 +535,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="med">
-    <div class="tools" role="toolbar" :aria-label="t('mail.editor.format')">
+    <div v-if="bar" class="tools" role="toolbar" :aria-label="t('mail.editor.format')">
       <template v-for="(tool, at) in TOOLS" :key="tool.id">
         <i v-if="at === 3" class="sep" data-h="rule" aria-hidden="true"></i>
         <button
@@ -505,7 +577,7 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="linking?.bad" class="lbad" role="alert">{{ t("mail.editor.linkBad") }}</p>
 
-    <div class="cbody" data-h="field">
+    <div :class="['cbody', { slim }]" :data-h="slim ? undefined : 'field'">
       <div
         ref="box"
         class="page"
@@ -604,6 +676,16 @@ onBeforeUnmount(() => {
   height: auto;
   align-items: stretch;
   padding: 10px 12px;
+}
+.cbody.slim {
+  padding: 0;
+}
+.cbody.slim .page {
+  min-height: 21px;
+  max-height: 240px;
+  overflow: auto;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 /* The text as it goes: a mail's paragraphs, marks, lists, quotes and code, in the app's own type. */
 .page {

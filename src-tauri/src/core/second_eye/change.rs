@@ -256,7 +256,7 @@ const CLOSED_MOST: usize = 4_000;
 
 /// Whether a file's name says that it holds a secret: an environment file, a key, a store of
 /// sign-ins, but an example of one.
-pub(super) fn secret(relative: &str) -> bool {
+pub(in crate::core) fn secret(relative: &str) -> bool {
     let name = relative.rsplit('/').next().unwrap_or(relative).to_lowercase();
     const EXAMPLES: [&str; 4] = ["example", "sample", "dist", "template"];
     if name.ends_with(".env") || ENV_STARTS.iter().any(|start| name.starts_with(start)) || name.strip_prefix("env.").is_some_and(|stage| ENV_STAGES.contains(&stage)) {
@@ -271,7 +271,7 @@ pub(super) fn secret(relative: &str) -> bool {
 
 /// A cloud account's key under a name that doesn't say so (Google names it for the project): told by
 /// its words.
-fn account_key(relative: &str, words: &str) -> bool {
+pub(in crate::core) fn account_key(relative: &str, words: &str) -> bool {
     relative.to_lowercase().ends_with(".json") && words.contains("\"private_key\"")
 }
 

@@ -7,6 +7,7 @@ import { HOST_NAMES, hostsView } from "./checkpoint";
 import { clickup, clickupOn, clickupView } from "./clickup";
 import { t } from "./i18n";
 import type { IntegrationId } from "./integrations";
+import { gchatSettings, view as gchatView } from "./gchat/store";
 import { mailSettings, mailView } from "./mail";
 import { api, snapshot } from "./store";
 
@@ -17,6 +18,7 @@ export const turnIntegration: Record<string, (on: boolean) => Promise<unknown>> 
   clickup: (on) => clickup.setOn(on),
   calendar: (on) => calendarSetOn(on),
   mail: async (on) => (mailView.value = await api.mailSetOn(on)),
+  gchat: async (on) => (gchatView.value = await api.gchatSetOn(on)),
 };
 
 /** Where an integration's switch stands, as its row in Settings has it: none while there is nothing
@@ -39,6 +41,8 @@ export function integrationSwitch(id: IntegrationId): boolean | null {
     }
     case "mail":
       return mailSettings.value.on;
+    case "gchat":
+      return gchatSettings.value.on;
   }
 }
 
@@ -54,5 +58,7 @@ export function integrationName(id: IntegrationId): string {
       return t("calendar.name");
     case "mail":
       return t("mail.nav");
+    case "gchat":
+      return t("gchat.nav");
   }
 }

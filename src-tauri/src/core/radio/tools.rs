@@ -237,6 +237,7 @@ impl Core {
             "fuel_status" => self.radio_fuel(agent),
             // [seam D tab dispatch]
             name if name.starts_with("tab_") => self.radio_tab(agent, project, name, session, args),
+            name if name.starts_with("gchat_") => self.radio_gchat(agent, project, name, session, args, false),
             "canvas_show" => self.radio_canvas_show(agent, project, session, args),
             "canvas_answers" => self.radio_canvas_answers(agent, session),
             _ => refused(format!("Unknown tool: {name}")),

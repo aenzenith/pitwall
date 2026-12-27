@@ -50,28 +50,41 @@ fn system_store() -> Result<Arc<CredentialStore>, Problem> {
     Err(Problem::Keyring)
 }
 
-fn entry(account: &str) -> Result<Entry, Problem> {
+fn entry(service: &str, account: &str) -> Result<Entry, Problem> {
     if account.trim().is_empty() {
         return Err(Problem::Refused);
     }
-    Entry::new_in_store(&store()?, SERVICE, account).map_err(|_| Problem::Keyring)
+    Entry::new_in_store(&store()?, service, account).map_err(|_| Problem::Keyring)
 }
 
 pub fn put(account: &str, secret: &str) -> Result<(), Problem> {
-    entry(account)?.set_password(secret).map_err(|_| Problem::Keyring)
+    put_in(SERVICE, account, secret)
 }
 
 pub fn get(account: &str) -> Result<Option<String>, Problem> {
-    match entry(account)?.get_password() {
+    get_in(SERVICE, account)
+}
+
+/// Deletes the item; one that isn't there is no failure.
+pub fn forget(account: &str) -> Result<(), Problem> {
+    forget_in(SERVICE, account)
+}
+
+/// The same under another service's name (Google Chat's, `gchat/secret.rs`).
+pub fn put_in(service: &str, account: &str, secret: &str) -> Result<(), Problem> {
+    entry(service, account)?.set_password(secret).map_err(|_| Problem::Keyring)
+}
+
+pub fn get_in(service: &str, account: &str) -> Result<Option<String>, Problem> {
+    match entry(service, account)?.get_password() {
         Ok(secret) => Ok(Some(secret)),
         Err(Error::NoEntry) => Ok(None),
         Err(_) => Err(Problem::Keyring),
     }
 }
 
-/// Deletes the item; one that isn't there is no failure.
-pub fn forget(account: &str) -> Result<(), Problem> {
-    match entry(account)?.delete_credential() {
+pub fn forget_in(service: &str, account: &str) -> Result<(), Problem> {
+    match entry(service, account)?.delete_credential() {
         Ok(()) | Err(Error::NoEntry) => Ok(()),
         Err(_) => Err(Problem::Keyring),
     }

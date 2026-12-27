@@ -61,6 +61,11 @@ const WORDS = {
   mail_list: "assistant.tool.mail_list",
   mail_read: "assistant.tool.mail_read",
   mail_card: "assistant.tool.mail_card",
+  gchat_spaces: "assistant.tool.gchat_spaces",
+  gchat_read: "assistant.tool.gchat_read",
+  gchat_search: "assistant.tool.gchat_search",
+  gchat_send: "assistant.tool.gchat_send",
+  gchat_react: "assistant.tool.gchat_react",
   // Its Claude's reading tools.
   Read: "assistant.tool.read",
   Grep: "assistant.tool.grep",

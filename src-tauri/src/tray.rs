@@ -564,6 +564,8 @@ struct Title {
     fuel: Vec<(Agent, BarFuel, String)>,
     /// Posta's "for you" unread, while Settings shows it (`settings.integrations.mail.bar`).
     mail: Option<String>,
+    /// Google Chat's messages for the user, while Settings shows them (`integrations.gchat.bar`).
+    chat: Option<String>,
 }
 
 impl Title {
@@ -612,7 +614,8 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
     let fuel = Agent::ALL.into_iter().filter_map(|agent| shown(agent).map(|fuel| (agent, fuel, t!("core.tray.percent", value = fuel.left)))).collect();
 
     let fresh = snapshot.mail.as_ref().map_or(0, |mail| mail.fresh);
-    let title = Title { servers: count(settings.servers_in_bar, snapshot.running), claudes: count(settings.claudes_in_bar, working), fuel, mail: count(settings.integrations.mail.bar, fresh) };
+    let chats = snapshot.gchat.as_ref().map_or(0, |gchat| gchat.fresh);
+    let title = Title { servers: count(settings.servers_in_bar, snapshot.running), claudes: count(settings.claudes_in_bar, working), fuel, mail: count(settings.integrations.mail.bar, fresh), chat: count(settings.integrations.gchat.bar, chats) };
     if TITLE.lock().map_or(true, |mut shown| shown.replace(title.clone()).as_ref() != Some(&title)) {
         set_title(&tray, title.clone());
     }
@@ -646,6 +649,9 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
     if fresh > 0 {
         tooltip = format!("{tooltip} · {}", t!("core.tray.mail", count = fresh));
     }
+    if chats > 0 {
+        tooltip = format!("{tooltip} · {}", t!("core.tray.gchat", count = chats));
+    }
     // After the title: setting the tooltip also fits the icon's click area to the item's new width.
     let _ = tray.set_tooltip(Some(tooltip));
 
@@ -656,7 +662,7 @@ fn draw<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
 /// Puts the text beside the icon. macOS colours the counts and draws the fuel's dial into the
 /// title; elsewhere the parts follow one another as plain text.
 fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
-    if title.servers.is_none() && title.claudes.is_none() && title.fuel.is_empty() && title.mail.is_none() {
+    if title.servers.is_none() && title.claudes.is_none() && title.fuel.is_empty() && title.mail.is_none() && title.chat.is_none() {
         let _ = tray.set_title(None::<String>);
         return;
     }
@@ -676,7 +682,7 @@ fn set_title<R: Runtime>(tray: &TrayIcon<R>, title: Title) {
         // With Codex's fuel, each share after its agent's name.
         let named = title.named();
         let shares = title.fuel.into_iter().map(|(agent, _, percent)| Some(if named { format!("{} {percent}", agent.name()) } else { percent }));
-        let parts: Vec<String> = [title.servers, title.claudes].into_iter().chain(shares).chain([title.mail.map(|count| format!("✉ {count}"))]).flatten().collect();
+        let parts: Vec<String> = [title.servers, title.claudes].into_iter().chain(shares).chain([title.mail.map(|count| format!("✉ {count}")), title.chat.map(|count| format!("@ {count}"))]).flatten().collect();
         let _ = tray.set_title(Some(parts.join(" · ")));
     }
 }
@@ -960,6 +966,12 @@ mod bar {
                 append(&text, "  ", None);
             }
             append(&text, &format!("\u{2709}\u{FE0E} {mail}"), None);
+        }
+        if let Some(chat) = &title.chat {
+            if text.length() > 0 {
+                append(&text, "  ", None);
+            }
+            append(&text, &format!("@ {chat}"), None);
         }
 
         let font = NSFont::menuBarFontOfSize(0.0);

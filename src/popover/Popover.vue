@@ -72,6 +72,9 @@ const summary = computed(() => {
   // Posta's new mail written to the user, while it is on.
   const mail = s.settings.integrations?.mail?.on ? (s.mail?.fresh ?? 0) : 0;
   if (mail > 0) parts.push(t("popover.mail", { count: mail }));
+  // Google Chat's messages to the user, while it is on.
+  const chat = s.settings.integrations?.gchat?.on ? (s.gchat?.fresh ?? 0) : 0;
+  if (chat > 0) parts.push(t("popover.gchat", { count: chat }));
   return parts.join(" · ");
 });
 

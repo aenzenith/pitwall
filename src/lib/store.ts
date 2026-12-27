@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 
 import { invoke } from "./invoke";
 
+import type * as GC from "./types";
 import type {
   BackupInfo,
   BackupParts,
@@ -911,6 +912,79 @@ export const api = {
   mailAgentCancel: () => invoke("mail_agent_cancel"),
   /** The mail a card was made from, found again by its Message-ID. */
   mailCardOpen: (cardId: string) => invoke<string | null>("mail_card_open", { cardId }),
+
+  /* Google Chat (core/gchat): the page, its box and Settings › Integrations › Google Chat. Every
+   * failure is one of the core's fixed reasons (`GChatProblem`), never Google's words. */
+  gchatView: () => invoke<GC.GChatView>("gchat_view"),
+  gchatSetOn: (on: boolean) => invoke<GC.GChatView>("gchat_set_on", { on }),
+  gchatOption: (key: "notify" | "notifyText" | "overview" | "bar", value: boolean | string) => invoke<GC.GChatView>("gchat_option", { key, value }),
+  gchatClientSet: (id: string, secret: string) => invoke<GC.GChatView>("gchat_client_set", { id, secret }),
+  gchatClientRemove: () => invoke<GC.GChatView>("gchat_client_remove"),
+  /** Google's page in the browser, and its answer: minutes, as the user takes them. */
+  gchatSignIn: () => invoke<GC.GChatView>("gchat_sign_in"),
+  gchatSignInCancel: () => invoke("gchat_sign_in_cancel"),
+  gchatSignOut: () => invoke<GC.GChatView>("gchat_sign_out"),
+  gchatSide: () => invoke<GC.GChatSide>("gchat_side"),
+  gchatWatch: (space: string | null, front: boolean) => invoke("gchat_watch", { space, front }),
+  gchatOpen: (space: string) => invoke<GC.GChatTalk>("gchat_open", { space }),
+  gchatTalk: (space: string) => invoke<GC.GChatTalk>("gchat_talk", { space }),
+  gchatOlder: (space: string) => invoke<GC.GChatTalk>("gchat_older", { space }),
+  gchatThread: (thread: string) => invoke<GC.GChatTalk>("gchat_thread", { thread }),
+  /** Read up to now; with `from`, unread again from that message on. */
+  gchatRead: (space: string, from: string | null = null) => invoke("gchat_read", { space, from }),
+  gchatReadThread: (thread: string) => invoke("gchat_read_thread", { thread }),
+  gchatFeed: (which: "mentions" | "unread", token: string | null = null) => invoke<GC.GChatFound>("gchat_feed", { which, token }),
+  gchatSearch: (ask: { query: string; space?: string; from?: string; has?: "file" | "link"; since?: number; until?: number; token?: string }) => invoke<GC.GChatFound>("gchat_search", ask),
+  gchatEdit: (message: string, text: string) => invoke("gchat_edit", { message, text }),
+  gchatDelete: (message: string) => invoke("gchat_delete", { message }),
+  /** Put on, or taken off when it was the user's. */
+  gchatReact: (message: string, emoji: string) => invoke("gchat_react", { message, emoji }),
+  gchatReactors: (message: string) => invoke<[string, GC.GChatPerson][]>("gchat_reactors", { message }),
+  gchatSend: (compose: GC.GChatCompose) => invoke("gchat_send", { compose }),
+  gchatRetry: (id: string) => invoke("gchat_retry", { id }),
+  /** Dropped; its words come back. */
+  gchatDiscard: (id: string) => invoke<{ text: string; files: GC.GChatHeld[] }>("gchat_discard", { id }),
+  gchatOutbox: () => invoke<GC.GChatOut[]>("gchat_outbox"),
+  gchatAttachPick: () => invoke<GC.GChatHeld[]>("gchat_attach_pick"),
+  gchatAttachBytes: (name: string, data: string) => invoke<GC.GChatHeld>("gchat_attach_bytes", { name, data }),
+  gchatAttachKeep: (tokens: string[]) => invoke("gchat_attach_keep", { tokens }),
+  gchatAttachDrop: (token: string) => invoke("gchat_attach_drop", { token }),
+  gchatAttachPicture: (token: string) => invoke<string | null>("gchat_attach_picture", { token }),
+  gchatMedia: (message: string, index: number) => invoke<string>("gchat_media", { message, index }),
+  gchatGif: (message: string, index: number) => invoke<string | null>("gchat_gif", { message, index }),
+  gchatPhoto: (user: string) => invoke<string | null>("gchat_photo", { user }),
+  gchatFileSave: (message: string, index: number) => invoke<string | null>("gchat_file_save", { message, index }),
+  gchatFileReveal: () => invoke<boolean>("gchat_file_reveal"),
+  gchatInfo: (space: string) => invoke<GC.GChatInfo>("gchat_info", { space }),
+  gchatSpaceEdit: (space: string, what: "name" | "description" | "guidelines" | "emoji" | "history", to: string) => invoke<GC.GChatInfo>("gchat_space_edit", { space, what, to }),
+  gchatMemberAdd: (space: string, people: string[]) => invoke<GC.GChatInfo>("gchat_member_add", { space, people }),
+  gchatMemberRole: (member: string, role: GC.GChatMember["role"]) => invoke<GC.GChatInfo>("gchat_member_role", { member, role }),
+  gchatMemberRemove: (member: string) => invoke<GC.GChatInfo>("gchat_member_remove", { member }),
+  gchatLeave: (space: string) => invoke("gchat_leave", { space }),
+  gchatSpaceTell: (space: string, change: { setting?: string; muted?: boolean }) => invoke("gchat_space_tell", { space, ...change }),
+  gchatPins: (space: string) => invoke<GC.GChatMsg[]>("gchat_pins", { space }),
+  gchatPin: (message: string, on: boolean) => invoke("gchat_pin", { message, on }),
+  gchatShared: (space: string, links: boolean, token: string | null = null) => invoke<GC.GChatFound>("gchat_shared", { space, links, token }),
+  gchatSpaceNew: (form: GC.GChatNewSpace) => invoke<string>("gchat_space_new", { form }),
+  gchatTalkWith: (people: string[], id: string) => invoke<string>("gchat_talk_with", { people, id }),
+  gchatPeople: (query: string) => invoke<GC.GChatPerson[]>("gchat_people", { query }),
+  gchatNamesIn: (space: string) => invoke<GC.GChatPerson[]>("gchat_names_in", { space }),
+  gchatSection: (what: "new" | "rename" | "remove" | "place" | "move", section: string, name = "", more: { order?: number; space?: string } = {}) => invoke("gchat_section", { what, section, name, ...more }),
+  gchatStatus: (change: GC.GChatStatusChange) => invoke("gchat_status", { change }),
+  gchatEmojis: () => invoke<GC.GChatEmoji[]>("gchat_emojis"),
+  gchatEmojiNew: (name: string, token: string) => invoke("gchat_emoji_new", { name, token }),
+  gchatEmojiRemove: (name: string) => invoke("gchat_emoji_remove", { name }),
+  gchatMeet: (access: "OPEN" | "TRUSTED" | "RESTRICTED") => invoke<string>("gchat_meet", { access }),
+  /** Google's own picker in the browser: the files picked there. */
+  gchatDrive: () => invoke<GC.GChatDrive[]>("gchat_drive"),
+  gchatPage: (name: string) => invoke<string>("gchat_page", { name }),
+  gchatBind: (space: string, path: string, agents: GC.GChatRight) => invoke<GC.GChatView>("gchat_bind", { space, path, agents }),
+  gchatUnbind: (space: string, path: string) => invoke<GC.GChatView>("gchat_unbind", { space, path }),
+  gchatAsks: () => invoke<GC.GChatAsk[]>("gchat_asks"),
+  gchatAskPicture: (id: string, index: number) => invoke<string | null>("gchat_ask_picture", { id, index }),
+  gchatAnswer: (id: string, answer: GC.GChatAnswer) => invoke("gchat_answer", { id, answer }),
+  gchatDraft: (space: string, thread: string | null, path: string | null, note: string) => invoke<string>("gchat_draft", { space, thread, path, note }),
+  gchatDraftCancel: () => invoke("gchat_draft_cancel"),
   /** `questions`: questions and permissions still come through; `sounds`: the sounds are held too. */
   quietOption: (option: "questions" | "sounds", on: boolean) => invoke("quiet_option", { option, on }),
   /** The quiet hours: on or off, from when to when (`HH:MM`). */

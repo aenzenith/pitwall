@@ -50,6 +50,7 @@ import { DELTA_ASKED, type DeltaAsked } from "../lib/deltaAsk";
 import { openFirst } from "./overview/walk";
 import { listenTask, taskAsked } from "../lib/clickupTask";
 import { listenMail, mailFresh, mailOn } from "../lib/mail";
+import { floatOpen as chatFloatOpen, floatTabs as chatFloatTabs, gchatFresh, gchatOn, gchatSettingsAsked, listenGchat, openChat, asks as chatAsksOpen } from "../lib/gchat/store";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import { lazy, warm } from "../lib/lazy";
 import ProjectDetail from "./ProjectDetail.vue";
@@ -62,6 +63,7 @@ import FlagDialog from "./FlagDialog.vue";
 import UnsavedDialog from "./files/UnsavedDialog.vue";
 import MailQuitAsk from "./mail/MailQuitAsk.vue";
 import FilesWindows from "./files/FilesWindows.vue";
+import GOver from "./gchat/GOver.vue";
 import { KIT } from "../lib/hud/kit";
 import { projectTick } from "../lib/hud/tick";
 import TeamHead from "./team/TeamHead.vue";
@@ -77,6 +79,8 @@ const SessionsView = lazy(() => import("./SessionsView.vue"));
 const BoardView = lazy(() => import("./BoardView.vue"));
 const CheckpointView = lazy(() => import("./CheckpointView.vue"));
 const MailView = lazy(() => import("./mail/MailView.vue"));
+const GChatView = lazy(() => import("./gchat/GChatView.vue"));
+const GChatFloat = lazy(() => import("./gchat/GChatFloat.vue"));
 const LapsView = lazy(() => import("./LapsView.vue"));
 const DepsView = lazy(() => import("./DepsView.vue"));
 const SettingsView = lazy(() => import("./SettingsView.vue"));
@@ -142,6 +146,11 @@ onMounted(() => {
   void listenTask();
 });
 
+/** Google Chat's (lib/gchat): its chats, what an agent asks to write, a banner's chat. */
+let stopGchat: (() => void) | null = null;
+onMounted(() => (stopGchat = listenGchat()));
+onBeforeUnmount(() => stopGchat?.());
+
 /** The sidebar's pages and Settings, read ahead a few seconds after the window came up (its first
  * frames, the road's fly-in and the first state are its own), so a page's first showing is as quick
  * as any other. Posta and the checkpoint only while the sidebar offers them. */
@@ -151,6 +160,7 @@ onMounted(() => {
     const pages: Component[] = [BoardView, SessionsView, DayView, FuelView, LapsView, DepsView];
     if (hostsOn.value) pages.push(CheckpointView);
     if (mailOn.value) pages.push(MailView);
+    if (gchatOn.value) pages.push(GChatView, GChatFloat);
     warm([...pages, SettingsView]);
   }, 3000);
 });
@@ -941,6 +951,15 @@ watch(
   { immediate: true },
 );
 
+// Google Chat's as Posta's.
+watch(
+  [view, gchatOn, () => !!snapshot.value],
+  ([page, on, ready]) => {
+    if (page === "gchat" && ready && !on) view.value = "overview";
+  },
+  { immediate: true },
+);
+
 // The projects folder's "Add a job to laps…" (lib/laps: `lapNewIn`): the Turlar page, whose new
 // job's dialog opens there.
 watch(lapNewIn, (path) => {
@@ -1108,10 +1127,12 @@ onMounted(async () => {
   // lap's session waits on, the Turlar page with that run's dialog open (lib/laps: `lapAsked`).
   // A new version that waits (its notification, the popover's line, the tray's menu): its dialog.
   // A chat's settings button in the terminals' own window: Settings › Claude.
-  unlistenPage = await listen<{ page: Page | "update" | "phone" | "night"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
+  unlistenPage = await listen<{ page: Page | "update" | "phone" | "night" | "gchat-asks"; tab?: SettingsTab; agent?: Agent; run?: string; lap?: string; path?: string }>("reveal-page", (event) => {
     if (event.payload.page === "phone") return openSettings("phone");
     if (event.payload.page === "update") return void (updateAsked.value = true);
     if (event.payload.page === "night") return showNight();
+    // An agent's message that waits for a yes: its chat, where it stands over the box.
+    if (event.payload.page === "gchat-asks") return void (gchatOn.value && (chatAsksOpen.value[0] ? openChat(chatAsksOpen.value[0].space) : revealPage("gchat")));
     if (event.payload.page === "checkpoint" && event.payload.path) checkpointPick.value = event.payload.path;
     if (event.payload.agent) fuelPicked.value = agentOf(event.payload.agent);
     if (event.payload.run) lapAsked.value = event.payload.run;
@@ -1281,6 +1302,12 @@ function server(project: Project): string {
             <Icon name="mail" /> <span class="nav-label">{{ t("mail.nav") }}</span>
             <span v-if="mailFresh" class="deps-badge" :aria-label="t('mail.fresh', { count: mailFresh })">{{ mailFresh }}</span>
           </button>
+          <!-- The chat page (Google Chat, the one service it has so far): while it is on; its count is what is written to the user. The floating
+               window folds into this row. -->
+          <button v-if="gchatOn" data-h="row" type="button" data-gchat class="gchat-row" :class="{ on: view === 'gchat' }" :aria-current="view === 'gchat' ? 'page' : undefined" @click="turnTo('gchat')">
+            <Icon name="chat" /> <span class="nav-label">{{ t("gchat.page") }}</span>
+            <span v-if="gchatFresh" class="deps-badge" :aria-label="t('gchat.fresh', { count: gchatFresh })">{{ gchatFresh }}</span>
+          </button>
           <button data-h="row" type="button" :class="{ on: view === 'laps' }" :aria-current="view === 'laps' ? 'page' : undefined" @click="turnTo('laps')">
             <Icon name="laps" /> <span class="nav-label">{{ t("laps.nav") }}</span>
             <span v-if="lapsDot" class="nav-dot" data-h="dot" data-tone="lap" :data-pulse="lapsGoing > 0 ? '' : undefined" role="img" :aria-label="lapsDot" :title="lapsDot"></span>
@@ -1360,6 +1387,7 @@ function server(project: Project): string {
     <BoardView v-else-if="view === 'board'" :project-path="selected?.path ?? null" @open-settings="openSettings('claude')" @open-integrations="openSettings('integrations')" />
     <CheckpointView v-else-if="view === 'checkpoint'" />
     <MailView v-else-if="view === 'mail'" @open-settings="openSettings('integrations')" />
+    <GChatView v-else-if="view === 'gchat'" @open-settings="((gchatSettingsAsked = true), openSettings('integrations'))" />
     <LapsView v-else-if="view === 'laps'" @open-project="revealProject" />
     <DepsView v-else-if="view === 'deps'" @open-project="revealProject" @open-output="revealOutput" />
 
@@ -1603,6 +1631,8 @@ function server(project: Project): string {
 
     <!-- The selected project's files, floating over whatever page is up (⇧⌘E, the details' button). -->
     <FilesWindows />
+    <!-- Google Chat: its chats beside the work, and its dialogs over any page. -->
+    <template v-if="gchatOn"><GChatFloat v-if="chatFloatOpen || chatFloatTabs.length" /><GOver /></template>
 
     <!-- A project's right click on a page (lib/projectMenu: `showProjectMenu`). -->
     <ProjectMenu ref="projectMenuView" :acts="pageActs" />

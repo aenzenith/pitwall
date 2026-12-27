@@ -6,7 +6,7 @@ import type { Project } from "./types";
 /** The project list's filters. */
 export type Filter = "all" | "running" | "favourites" | "waiting";
 /** A page of the window other than the project list. */
-export type View = "overview" | "day" | "sessions" | "board" | "checkpoint" | "mail" | "laps" | "fuel" | "deps";
+export type View = "overview" | "day" | "sessions" | "board" | "checkpoint" | "mail" | "gchat" | "laps" | "fuel" | "deps";
 /** A sidebar entry: `add` asks for a folder, `settings` opens over the page shown. */
 export type Page = Filter | View | "add" | "settings";
 
@@ -53,6 +53,7 @@ export const pages: PageEntry[] = [
   { id: "board", label: "board.nav", icon: "board" },
   { id: "checkpoint", label: "checkpoint.nav", icon: "pull-request" },
   { id: "mail", label: "mail.nav", icon: "mail" },
+  { id: "gchat", label: "gchat.page", icon: "chat" },
   { id: "laps", label: "laps.nav", icon: "laps" },
   { id: "fuel", label: "fuel.nav", icon: "fuel" },
   { id: "deps", label: "deps.nav", icon: "tools" },

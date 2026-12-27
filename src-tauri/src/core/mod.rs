@@ -104,6 +104,8 @@ pub use canvas::{Canvas, CanvasView, Decision, Stand};
 mod hosts;
 mod phone;
 pub use phone::{PhoneMark, PhoneStatus};
+mod gchat;
+pub use gchat::{Answered as GChatAnswered, AskView as GChatAsk, Compose as GChatCompose, Drive as GChatDrive, FoundList as GChatFound, GChatSummary, GChatView, HeldView as GChatHeld, Msg as GChatMsg, NewSpace as GChatNewSpace, OutView as GChatOut, Person as GChatPerson, SpaceInfo as GChatSpaceInfo, StatusChange as GChatStatusChange, Talk as GChatTalk, Unsent as GChatUnsent};
 mod mail;
 pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, PickedView, SavedAll, Unsubscribed};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
@@ -226,6 +228,17 @@ pub enum CoreEvent {
     MailOutbox(Vec<mail::OutboxView>),
     /// Show the Posta page, with this mail open when there is one (a click on its banner).
     RevealMail(Option<String>),
+    /// Google Chat read something new (a chat, a count, a name, how it stands): the main window's
+    /// list is asked for again (`gchat/`).
+    GChatChanged,
+    /// The messages of this chat moved, or those of every one shown (empty): asked for again.
+    GChatTalk(String),
+    /// The messages on their way to Google Chat, for the main window.
+    GChatOutbox(Vec<gchat::OutView>),
+    /// What the agents want to write in Google Chat and wait on the user with, for its cards.
+    GChatAsks(Vec<gchat::AskView>),
+    /// Show the Google Chat page, on this chat when there is one (a click on a message's banner).
+    RevealGChat(Option<String>),
     /// Show the board with this card's ClickUp task open, or the board alone (a click on the banner
     /// of a comment on it, `clickup/news.rs`).
     RevealTask(Option<String>),
@@ -425,6 +438,8 @@ struct Inner {
     hosts_read: bool,
     /// What the snapshot says of Posta (`mail/`): counts and the accounts' states. Memory only.
     mail: mail::MailSummary,
+    /// What the snapshot says of Google Chat (`gchat/`): counts and how it stands. Memory only.
+    gchat: gchat::GChatSummary,
     /// The tabs a phone watches or writes in (`phone/`), for the window's marks. Memory only.
     phone_marks: Vec<phone::PhoneMark>,
     /// The canvases the agents put up and what became of their answers (`canvas.rs`).
@@ -546,6 +561,9 @@ pub struct Core {
     /// Posta (`mail/`): its watchers, what is read, the outbox and the bonds; never held together
     /// with `inner`.
     mail: mail::Mail,
+    /// Google Chat (`gchat/`): what is read, the messages on their way, what the agents ask to
+    /// write; never held together with `inner`.
+    gchat: gchat::GChat,
     /// The pictures of before and after a card's work (`captures.rs`).
     captures: captures::Captures,
 }
@@ -690,6 +708,7 @@ impl Core {
             hosts,
             codex_hook: std::sync::OnceLock::new(),
             mail,
+            gchat: gchat::GChat::default(),
             captures,
         })
     }
@@ -709,6 +728,8 @@ impl Core {
         // A message that waits in Posta's outbox goes into its Drafts, never sent (10 s at most).
         self.mail_quit();
         self.mail_bonds_flush();
+        // A message on its way to Google Chat gets a moment to go.
+        self.gchat_quit();
         let leave = self.leaving();
         self.flush_day_tokens();
         self.record_app("stop");
@@ -816,6 +837,8 @@ impl Core {
         self.hosts_tick(tick);
         // Posta: its watchers as the settings say, the outbox's due mail, the bonds (`mail/`).
         self.mail_tick(tick);
+        // Google Chat: the chats read again, what agents asked and no one answered let go (`gchat/`).
+        self.gchat_tick(tick);
         // An answer held for its session is tried again, off this thread (`canvas.rs`).
         self.canvas_tick(tick);
         // A session its limit cut goes on once it refilled, when it was told to (`continues.rs`).

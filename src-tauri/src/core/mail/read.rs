@@ -135,7 +135,7 @@ pub(super) fn named_only(asked: &[String], named: &[String]) -> Vec<String> {
 }
 
 /// A file's type, told from its name alone.
-fn mime_of(name: &str) -> &'static str {
+pub(in crate::core) fn mime_of(name: &str) -> &'static str {
     let extension = name.rsplit_once('.').map(|(_, extension)| extension.to_ascii_lowercase()).unwrap_or_default();
     match extension.as_str() {
         "pdf" => "application/pdf",

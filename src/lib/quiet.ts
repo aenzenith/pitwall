@@ -114,6 +114,8 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "review-asked": "missed.reviewAsked",
   "pr-done": "missed.prDone",
   "mail-new": "missed.mailNew",
+  "chat-message": "missed.chatMessage",
+  "chat-asked": "missed.chatAsked",
   "task-comment": "missed.taskComment",
   "canvas-ready": "missed.canvasReady",
   update: "missed.update",
@@ -126,6 +128,7 @@ const AGENTS: Partial<Record<SignalKind, AgentKey>> = {
   "claude-finished": "missed.claudeFinished",
   "claude-long-turn": "missed.claudeLongTurn",
   "fuel-high": "missed.fuelHigh",
+  "chat-asked": "missed.chatAsked",
 };
 
 /** What happened, in a line: `Command failed: migrate`; an agent's turn in its own words. */
@@ -145,13 +148,14 @@ export function missedLine(entry: Missed): string {
 export function missedName(entry: Missed): string {
   if (entry.name) return entry.name;
   if (entry.kind === "mail-new") return t("mail.nav");
+  if (entry.kind === "chat-message" || entry.kind === "chat-asked") return t("gchat.nav");
   if (entry.kind === "night-done") return t("night.title");
   return t(entry.kind.startsWith("lap-") ? "laps.nav" : "fuel.nav");
 }
 
 /** What a missed line's dot says: Claude's, something that broke, something that waits, or a thing done. */
 export function missedTone(kind: SignalKind): "claude" | "crash" | "warn" | "run" {
-  if (kind.startsWith("claude-") || kind === "card-review" || kind === "canvas-ready") return "claude";
+  if (kind.startsWith("claude-") || kind === "card-review" || kind === "canvas-ready" || kind === "chat-asked") return "claude";
   if (kind === "server-crashed" || kind === "command-failed" || kind === "lap-failed") return "crash";
   return kind === "command-done" || kind === "lap-done" || kind === "night-done" ? "run" : "warn";
 }

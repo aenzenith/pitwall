@@ -27,7 +27,8 @@ export type KitOption = { value: string; label: string; detail?: string; group?:
  *
  * With `action` it is a button that does something with the choice ("Link a project"): the kit's
  * button plate with its mark and words in place of the field, no choice made, and the menu under
- * it from its left edge, or its right one with `align` "end" (a button at a row's end).
+ * it from its left edge, or its right one with `align` "end" (a button at a row's end). One of a
+ * mark alone (its words empty) is read out as `label`.
  */
 const props = withDefaults(
   defineProps<{
@@ -254,6 +255,7 @@ defineExpose({ open });
       class="ksel-action"
       data-h="btn"
       aria-haspopup="listbox"
+      :aria-label="action.label ? undefined : label"
       :aria-expanded="open"
       :title="open ? undefined : title"
       @click="open ? hide() : show()"

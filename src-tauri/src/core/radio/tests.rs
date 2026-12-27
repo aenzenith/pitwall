@@ -11,6 +11,7 @@ use crate::settings::CustomCommand;
 #[cfg(unix)]
 mod ask_first;
 mod board;
+mod gchat;
 mod laps;
 mod pilot;
 mod pilot_reads;

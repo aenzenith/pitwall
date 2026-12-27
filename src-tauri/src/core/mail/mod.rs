@@ -40,6 +40,7 @@ mod tests;
 pub use accounts::ImapForm;
 pub use outbox::{MailDraft, OutboxView, ParkFailure};
 pub(super) use pilot::LIST_MOST as PILOT_MAILS;
+pub(super) use read::mime_of;
 pub use read::{MailBody, MailItem, MailList, MailScope};
 pub(super) use tools::language;
 pub use tools::{Contact, Digest, MailPlace, MoveDone, MoveTarget, SavedAll, Unsubscribed};
@@ -460,7 +461,7 @@ impl Mail {
 }
 
 /// The listed projects: the favourites and those added, each once.
-fn listed(inner: &Inner) -> Vec<String> {
+pub(super) fn listed(inner: &Inner) -> Vec<String> {
     let mut paths: Vec<String> = Vec::new();
     for path in inner.favourites.iter().map(|favourite| favourite.path.as_str()).chain(inner.settings.added.iter().flatten().map(String::as_str)) {
         if !paths.iter().any(|known| same_path(known, path)) {

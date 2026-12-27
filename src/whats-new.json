@@ -2,6 +2,27 @@
   "since": "1.52.0",
   "notes": [
     {
+      "kind": "new",
+      "title": {
+        "en": "Google Chat in Pitwall",
+        "tr": "Google Chat Pitwall'da",
+        "de": "Google Chat in Pitwall",
+        "es": "Google Chat en Pitwall",
+        "ru": "Google Chat в Pitwall",
+        "ja": "PitwallでGoogle Chat",
+        "zh-Hans": "Google Chat 来到 Pitwall"
+      },
+      "body": {
+        "en": "Sign in with Google and your spaces, direct messages and threads open beside your projects, files, emoji and Meet links included. Link a chat to a project and its agents can write there once you say yes.",
+        "tr": "Google ile giriş yap; alanların, direkt mesajların ve konuların projelerinin yanında açılsın. Dosya, emoji ve Meet bağlantısı da gönderirsin. Bir sohbeti projeye bağlarsan ajanları oraya senin onayınla yazabilir.",
+        "de": "Melde dich mit Google an, und deine Gruppenbereiche, Direktnachrichten und Threads öffnen sich neben deinen Projekten, samt Dateien, Emojis und Meet-Links. Verknüpfst du einen Chat mit einem Projekt, dürfen dessen Agenten dort schreiben, sobald du Ja sagst.",
+        "es": "Inicia sesión con Google y tus espacios, mensajes directos e hilos se abren junto a tus proyectos, con archivos, emojis y enlaces de Meet. Si vinculas un chat a un proyecto, sus agentes pueden escribir en él cuando tú lo apruebes.",
+        "ru": "Войдите через Google, и пространства, личные сообщения и цепочки откроются рядом с проектами, вместе с файлами, эмодзи и ссылками Meet. Свяжите чат с проектом, и его агенты смогут писать туда с вашего согласия.",
+        "ja": "Googleでサインインすると、スペース、ダイレクト メッセージ、スレッドをプロジェクトのそばで開けます。ファイル、絵文字、Meetのリンクも送れます。チャットをプロジェクトに関連付ければ、エージェントもあなたの確認後にそこへ書き込めます。",
+        "zh-Hans": "用 Google 登录后，聊天室、私信和消息串就在项目旁边打开，文件、表情和 Meet 链接也都能发。把聊天关联到项目后，项目里的智能体经你同意就能在那里发言。"
+      }
+    },
+    {
       "kind": "fix",
       "title": {
         "en": "File links in the chat open",

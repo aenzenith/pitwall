@@ -29,6 +29,7 @@ use super::send::SendSkip;
 use super::*;
 use crate::agent::{Judged, Schema, SessionId};
 use answer::{outcome, prompt, FOCUS_MOST, SCHEMA};
+pub(in crate::core) use change::{account_key, secret};
 use change::{build, closed, take_base, Base};
 pub use change::Scope;
 

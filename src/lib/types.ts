@@ -78,6 +78,8 @@ export type ProjectSettings = {
   clickup?: ProjectClickUp;
   /** The rules that bind a mail to it (Settings › Integrations › Posta, lib/mail); unset: none. */
   mail?: MailRule[];
+  /** The Google Chat chats bound to it, and what its agents may do there (core/gchat/bonds.rs). */
+  gchat?: GChatBinding[];
   /** The pages taken as a card is given and once it is done (lib/beforeAfter); unset: none. */
   capture?: ProjectCapture;
 };
@@ -284,7 +286,7 @@ export type Settings = {
   /** The count of Claude sessions at work in the menu bar, in orange. */
   claudesInBar: boolean;
   /** Which of Pitwall's sounds each event plays (src-tauri/sounds); "" for none. */
-  sounds: { claudeFinished: string; claudeAsking: string; serverCrashed: string; serverReady: string; commandDone: string; mailNew?: string };
+  sounds: { claudeFinished: string; claudeAsking: string; serverCrashed: string; serverReady: string; commandDone: string; mailNew?: string; chatMessage?: string };
   /** The sounds the user added (`custom:<hex>` ids), this Mac's own. */
   customSounds?: CustomSound[];
   launchAtLogin: boolean;
@@ -351,7 +353,7 @@ export type Settings = {
   /** The list's teams, in the order they are drawn; changed through the `team*` commands only. */
   teams?: Team[];
   /** Settings › Integrations' switches (lib/clickup); changed through their own commands only. */
-  integrations?: { clickup?: { on?: boolean; news?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings; mail?: MailSettings };
+  integrations?: { clickup?: { on?: boolean; news?: boolean }; calendar?: CalendarSettings; bitbucket?: HostSettings; github?: HostSettings; mail?: MailSettings; gchat?: GChatSettings };
   /** Delta, the assistant (Settings › Asistan, core/assistant.rs); changed through `assistant_set`
    * alone. This Mac's own. None from an older core. */
   assistant?: AssistantSettings;
@@ -585,6 +587,8 @@ export type Snapshot = {
   code?: CodeView[];
   /** Posta's counts (core/mail): null while it is off; none from an older core. */
   mail?: MailSummary | null;
+  /** Google Chat's counts (core/gchat): null while it is off; none from an older core. */
+  gchat?: GChatSummary | null;
   /** Delta: its chat, the card waiting on the user, why it can't run and what changed for it (told
    * once); the default while it is off. None from an older core. */
   assistant?: AssistantView;
@@ -625,7 +629,7 @@ export type AssistantSettings = {
   brief: { on: boolean; at: string };
 };
 
-export type AssistantReads = { clickup: boolean; calendar: boolean; mail: boolean };
+export type AssistantReads = { clickup: boolean; calendar: boolean; mail: boolean; gchat: boolean };
 /** Delta's own spend (Settings › Asistan › Harcama, `core::AssistantCost`): today's and the last
  * seven days' tokens and API-equivalent cost, in USD. */
 export type AssistantCost = { today: { tokens: number; cost: number }; week: { tokens: number; cost: number } };
@@ -1345,6 +1349,8 @@ export type SignalKind =
   | "mail-new"
   | "task-comment"
   /** An agent put a canvas up (core/canvas.rs); `detail` is its title. */
+  | "chat-message"
+  | "chat-asked"
   | "canvas-ready";
 
 /** Something the user wasn't told while it was quiet. `path` and `name` are empty for what is
@@ -1373,6 +1379,169 @@ export type CalendarView = {
   access: "allowed" | "notAsked" | "writeOnly" | "denied";
   calendars: Array<{ id: string; title: string; account: string }>;
 };
+
+/* ---------- Google Chat (core/gchat, lib/gchat) ---------- */
+
+export type GChatNotify = "mentions" | "all" | "off";
+export type GChatKind = "space" | "group" | "direct" | "app";
+/** What a project's agents may do in a chat bound to it. */
+export type GChatRight = "none" | "read" | "ask" | "send";
+export type GChatBinding = { space: string; name: string; kind: GChatKind; agents: GChatRight };
+export type GChatAccount = { name: string; address: string; user: string; scopes: string[] };
+/** Settings › Integrations › Google Chat, as the settings keep it: no secret among them. */
+export type GChatSettings = { on: boolean; account?: GChatAccount; ownClient: boolean; notify: GChatNotify; notifyText: boolean; overview: boolean; bar: boolean; everywhere?: GChatBinding[] };
+export type GChatStand = "out" | "connecting" | "ok" | "offline" | "expired" | "refused";
+/** Why something failed, as the core names it: never Google's own words. */
+export type GChatProblem =
+  | "off" | "signedOut" | "expired" | "token" | "setup" | "notEnabled" | "scope" | "auth" | "denied" | "limited" | "notFound" | "offline" | "timeout" | "server"
+  | "tooLong" | "tooBig" | "keyring" | "noClient" | "cancelled" | "busy" | "refused" | "unsure" | "agent";
+export type GChatSummary = {
+  stand: GChatStand;
+  /** Chats with something unread, the muted ones left out; of those, the ones that want the user. */
+  unread: number;
+  fresh: number;
+  /** Messages of agents that wait for a yes. */
+  asks: number;
+};
+/** `path`: a project's folder, or `*` for every project, those added later too (bonds.rs). */
+export type GChatBound = GChatBinding & { path: string; project: string; there: boolean };
+export type GChatView = {
+  on: boolean;
+  stand: GChatStand;
+  problem?: GChatProblem;
+  account?: GChatAccount;
+  /** This build carries Pitwall's own Google client. */
+  built: boolean;
+  ownClient: boolean;
+  client?: string;
+  missing: string[];
+  notify: GChatNotify;
+  notifyText: boolean;
+  overview: boolean;
+  bar: boolean;
+  syncedAt?: number;
+  bound: GChatBound[];
+};
+export type GChatPerson = { user: string; name: string; email?: string; photo: boolean; app: boolean };
+export type GChatPeople = Record<string, GChatPerson>;
+export type GChatRow = {
+  space: string;
+  title: string;
+  kind: GChatKind;
+  emoji?: string;
+  user?: string;
+  people?: number;
+  outside: boolean;
+  threaded: boolean;
+  offRecord: boolean;
+  unread: number;
+  namesMe: boolean;
+  muted: boolean;
+  setting?: string;
+  at: number;
+  last?: { user: string; mine: boolean; text: string; files: number };
+  section?: string;
+  projects: string[];
+  /** Bound to every project. */
+  everywhere?: boolean;
+};
+export type GChatStatus = { state: "active" | "away" | "dnd" | "idle"; until?: number | null; emoji?: string | null; text: string; wordsUntil?: number | null };
+export type GChatStatusChange = { kind: "state"; to: "active" | "away" | "dnd"; seconds?: number } | { kind: "words"; emoji: string; text: string; seconds?: number } | { kind: "clear" };
+export type GChatSection = { name: string; title: string; kind: string };
+export type GChatSide = {
+  stand: GChatStand;
+  problem?: GChatProblem | null;
+  me?: GChatPerson | null;
+  rows: GChatRow[];
+  /** The first list came. */
+  listed: boolean;
+  sections: GChatSection[];
+  status?: GChatStatus | null;
+  people: GChatPeople;
+};
+export type GChatFile = { name: string; kind: string; link?: string };
+export type GChatReaction = { emoji: string; custom: boolean; title?: string; count: number; mine: boolean };
+export type GChatQuote = { name: string; user: string; text: string; from?: string; files: number };
+export type GChatLink = { kind: "drive" | "meet" | "calendar" | "chat" | "mail" | "web" | "gif"; url: string; title: string };
+export type GChatPart =
+  | { kind: "title"; text: string; sub: string }
+  | { kind: "text"; text: string }
+  | { kind: "row"; label: string; text: string; note: string; link: string | null }
+  | { kind: "link"; text: string; url: string }
+  | { kind: "picture"; url: string; alt: string }
+  | { kind: "rule" };
+export type GChatMsg = {
+  name: string;
+  thread: string;
+  reply: boolean;
+  user: string;
+  app: boolean;
+  mine: boolean;
+  at: number;
+  edited: boolean;
+  deleted: boolean;
+  text: string;
+  files: GChatFile[];
+  reactions: GChatReaction[];
+  quote?: GChatQuote;
+  links: GChatLink[];
+  cards: GChatPart[];
+  /** An agent wrote it through Pitwall. */
+  agent?: Agent;
+  namesMe: boolean;
+  named: Record<string, string>;
+  private: boolean;
+};
+export type GChatTalk = { space: string; msgs: GChatMsg[]; end: boolean; readAt: number; people: GChatPeople };
+export type GChatFoundOne = { space: string; title: string; msg: GChatMsg };
+export type GChatFound = { found: GChatFoundOne[]; next?: string; people: GChatPeople };
+export type GChatHeld = { token: string; name: string; kind: string; size: number };
+export type GChatCompose = { id: string; space: string; thread?: string; text: string; files: string[]; quote?: string; forward?: boolean };
+export type GChatOut = { id: string; space: string; thread?: string; text: string; files: string[]; at: number; state: "waiting" | "sending" | "failed"; problem?: GChatProblem; agent?: Agent };
+export type GChatMember = { member: string; person: GChatPerson; role: "owner" | "manager" | "member"; invited: boolean; group: boolean; outside: boolean };
+export type GChatInfo = {
+  space: string;
+  title: string;
+  kind: GChatKind;
+  emoji?: string;
+  description: string;
+  guidelines: string;
+  threaded: boolean;
+  offRecord: boolean;
+  outside: boolean;
+  url: string;
+  members: GChatMember[];
+  manages: boolean;
+  setting?: string;
+  muted: boolean;
+  bound: GChatBound[];
+};
+export type GChatNewSpace = { id: string; name: string; description: string; emoji?: string; outside: boolean; announcements: boolean; people: string[] };
+export type GChatEmoji = { name: string; title: string; picture?: string | null };
+export type GChatDrive = { name: string; url: string; kind: string };
+/** A message an agent asks to send (core/gchat/ask.rs). */
+export type GChatAsk = {
+  id: string;
+  agent: Agent;
+  path: string;
+  project: string;
+  card?: string;
+  space: string;
+  title: string;
+  kind: GChatKind;
+  thread?: string;
+  under?: string;
+  text: string;
+  named: string[];
+  emoji?: string;
+  files: { name: string; kind: string; size: number }[];
+  everyone: boolean;
+  outside: boolean;
+  always: boolean;
+  at: number;
+  until: number;
+};
+export type GChatAnswer = { kind: "send"; text?: string; always: boolean } | { kind: "refuse"; words: string };
 
 /* ---------- Posta: the mail client (core/mail, lib/mail; docs/MAIL.md §5) ---------- */
 
@@ -1626,8 +1795,16 @@ export type RadioResult =
   | { kind: "tabPinned"; name: string; pinned: boolean }
   | { kind: "tabAwake"; name: string; awake: boolean }
   | { kind: "pages"; count: number }
+  | { kind: "chatList"; count: number }
+  | { kind: "chatRead"; count: number; name: string }
+  | { kind: "chatSent"; name: string }
+  | { kind: "chatAsked"; name: string }
   | { kind: "canvasShown"; title: string }
   | { kind: "canvasAnswers"; count: number }
+  | { kind: "chatList"; count: number }
+  | { kind: "chatRead"; count: number; name: string }
+  | { kind: "chatSent"; name: string }
+  | { kind: "chatAsked"; name: string }
   | { kind: "refused" };
 
 /** One call a session made over the radio. */

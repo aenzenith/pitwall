@@ -60,6 +60,12 @@ const TEXT: Record<string, Key> = {
   clickup_comment: "radio.tool.clickup_comment",
   clickup_subtask: "radio.tool.clickup_subtask",
   clickup_check: "radio.tool.clickup_check",
+  gchat_spaces: "radio.tool.gchat_spaces",
+  gchat_read: "radio.tool.gchat_read",
+  gchat_search: "radio.tool.gchat_search",
+  gchat_send: "radio.tool.gchat_send",
+  gchat_react: "radio.tool.gchat_react",
+  gchat_wait: "radio.tool.gchat_wait",
   // [seam B lap tools]
   lap_list: "radio.tool.lap_list",
   lap_add: "radio.tool.lap_add",

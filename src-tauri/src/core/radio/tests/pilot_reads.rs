@@ -87,7 +87,7 @@ fn delta(pad: &Paddock, reads: AssistantReads, on: bool) {
 }
 
 fn all(on: bool) -> AssistantReads {
-    AssistantReads { clickup: on, calendar: on, mail: on }
+    AssistantReads { clickup: on, calendar: on, mail: on, gchat: on }
 }
 
 /// The local midnight of today, and of the day after tomorrow.

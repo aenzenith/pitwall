@@ -1,0 +1,408 @@
+<script setup lang="ts">
+// A chat, read and written: its messages under their days, the line where the new ones begin, what
+// is on its way out, and its box. The page's middle column and the floating window show it alike.
+// Its last message counts as read once it is on screen in a window that has the keyboard.
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+
+import Icon from "../../components/Icon.vue";
+import Spinner from "../../components/Spinner.vue";
+import type { PaneActs } from "../../lib/gchat/acts";
+import { asks, lookAt, lookAway, me, leaveTalk, olderTalk, openTalk, outbox, problemOf, problemText, readTalk, rowOf, say, side, talks, talkSeen, windowFocused } from "../../lib/gchat/store";
+import { lastOf } from "../../lib/gchat/text";
+import { t } from "../../lib/i18n";
+import { dayLabel } from "../../lib/mail";
+import { api, now } from "../../lib/store";
+import type { GChatMsg, GChatOut } from "../../lib/types";
+import GAsk from "./GAsk.vue";
+import GComposer from "./GComposer.vue";
+import GMessage from "./GMessage.vue";
+import GSending from "./GSending.vue";
+
+const props = defineProps<{ space: string; small?: boolean; /** Another pane stands over it. */ covered?: boolean; /** A message to bring up as it opens. */ at?: string | null }>();
+const emit = defineEmits<{ thread: [name: string] }>();
+
+const state = computed(() => talks.get(props.space) ?? null);
+const row = computed(() => rowOf(props.space));
+const list = ref<HTMLElement | null>(null);
+const inner = ref<HTMLElement | null>(null);
+const composer = ref<InstanceType<typeof GComposer> | null>(null);
+
+type Line = { msg: GChatMsg; day: string; fresh: boolean; cont: boolean; loose: boolean; thread: { count: number; last: number; users: string[]; fresh: boolean } | null };
+/** Written within this of the one before by the same hand: no second face. */
+const NEAR = 5 * 60 * 1000;
+const dayKey = (at: number): string => new Date(at).toDateString();
+
+const lines = computed<Line[]>(() => {
+  const msgs = state.value?.talk?.msgs ?? [];
+  const mark = state.value?.mark ?? 0;
+  const heads = new Set(msgs.filter((msg) => !msg.reply).map((msg) => msg.thread));
+  const under = new Map<string, NonNullable<Line["thread"]>>();
+  for (const msg of msgs) {
+    if (!msg.reply || !heads.has(msg.thread) || msg.deleted) continue;
+    const info = under.get(msg.thread) ?? { count: 0, last: 0, users: [], fresh: false };
+    info.count += 1;
+    info.last = Math.max(info.last, msg.at);
+    if (!info.users.includes(msg.user)) info.users.push(msg.user);
+    if (!msg.mine && mark && msg.at > mark) info.fresh = true;
+    under.set(msg.thread, info);
+  }
+  const out: Line[] = [];
+  let newSaid = !mark;
+  for (const msg of msgs) {
+    if (msg.reply && heads.has(msg.thread)) continue;
+    const before = out[out.length - 1];
+    const newDay = !before || dayKey(before.msg.at) !== dayKey(msg.at);
+    const fresh = !newSaid && msg.at > mark && !msg.mine;
+    if (fresh) newSaid = true;
+    const thread = msg.reply ? null : (under.get(msg.thread) ?? null);
+    out.push({
+      msg,
+      day: newDay ? dayLabel(msg.at, now.value) : "",
+      fresh,
+      cont: !newDay && !fresh && !!before && before.msg.user === msg.user && msg.at - before.msg.at < NEAR && !before.thread && !msg.reply && !before.msg.reply && !before.msg.private && !msg.private,
+      loose: msg.reply,
+      thread,
+    });
+  }
+  return out;
+});
+const waiting = computed<GChatOut[]>(() => outbox.value.filter((each) => each.space === props.space && !each.thread));
+const asked = computed(() => asks.value.filter((ask) => ask.space === props.space));
+
+/* ---------- where it stands ---------- */
+
+const EDGE = 48;
+let stuck = true;
+const away = ref(false);
+function toEnd(): void {
+  anchor = null;
+  if (list.value) list.value.scrollTop = list.value.scrollHeight;
+  stuck = true;
+  away.value = false;
+}
+/** The message new ones begin with, kept where it was put until the user scrolls: pictures over it
+ * come in later and are as tall as they are. */
+let anchor: HTMLElement | null = null;
+function toFresh(): void {
+  if (list.value && anchor?.isConnected) list.value.scrollTop = Math.max(0, anchor.offsetTop - 60);
+}
+function settled(): void {
+  anchor = null;
+}
+let olderAsk = false;
+async function onScroll(): Promise<void> {
+  const box = list.value;
+  if (!box) return;
+  const left = box.scrollHeight - box.scrollTop - box.clientHeight;
+  stuck = left < EDGE;
+  away.value = left > box.clientHeight;
+  if (stuck) read();
+  if (box.scrollTop < 160 && !olderAsk && state.value?.talk && !state.value.talk.end && !state.value.older) {
+    olderAsk = true;
+    const from = box.scrollHeight - box.scrollTop;
+    const space = props.space;
+    await olderTalk(space);
+    await nextTick();
+    // What was looked at stays where it was as the older ones come in over it.
+    if (list.value && props.space === space) list.value.scrollTop = list.value.scrollHeight - from;
+    olderAsk = false;
+  }
+}
+
+/** Marked unread from a message on: it stays so until something new comes, or it is opened again. */
+let held = "";
+const lastName = computed(() => lastOf(state.value?.talk?.msgs)?.name ?? "");
+watch(
+  () => state.value?.talk?.readAt ?? 0,
+  (at, before) => {
+    if (at < before) held = lastName.value;
+  },
+);
+function read(): void {
+  const talk = state.value?.talk;
+  const last = lastOf(talk?.msgs);
+  if (!talk || !last || !stuck || props.covered || !windowFocused.value || document.hidden || last.at <= talk.readAt || held === last.name || side.value.stand !== "ok") return;
+  void api.gchatRead(props.space).catch(() => undefined);
+}
+
+let size: ResizeObserver | null = null;
+onMounted(() => {
+  size = new ResizeObserver(() => (anchor ? toFresh() : stuck && toEnd()));
+  if (inner.value) size.observe(inner.value);
+  if (list.value) size.observe(list.value);
+});
+onBeforeUnmount(() => {
+  size?.disconnect();
+  leaveTalk(props.space);
+  lookAway(props.space);
+  talkSeen(own, null);
+});
+const own = Symbol();
+watch([() => props.space, () => props.covered], ([space, covered]) => talkSeen(own, covered ? null : space), { immediate: true });
+
+async function enter(space: string): Promise<void> {
+  const wanted = props.at;
+  stuck = true;
+  anchor = null;
+  held = "";
+  away.value = false;
+  lookAt(space);
+  await openTalk(space);
+  if (props.space !== space) return;
+  await nextTick();
+  if (wanted) return jump(wanted);
+  const fresh = list.value?.querySelector<HTMLElement>("[data-fresh]");
+  if (fresh && list.value && fresh.offsetTop < list.value.scrollHeight - list.value.clientHeight) {
+    anchor = fresh;
+    toFresh();
+    stuck = false;
+  } else toEnd();
+  read();
+  composer.value?.focus();
+}
+watch(
+  () => props.space,
+  (space, before) => {
+    if (before) {
+      leaveTalk(before);
+      lookAway(before);
+    }
+    void enter(space);
+  },
+  { immediate: true },
+);
+watch(
+  () => props.at,
+  (name) => name && state.value?.talk && void jump(name),
+);
+watch(lastName, async (name, before) => {
+  if (!name || !before) return;
+  const last = lastOf(state.value?.talk?.msgs);
+  if (last?.mine) stuck = true;
+  await nextTick();
+  if (stuck) toEnd();
+  read();
+});
+watch([windowFocused, () => props.covered], () => read());
+watch(
+  () => waiting.value.length + asked.value.length,
+  async () => {
+    await nextTick();
+    if (stuck) toEnd();
+  },
+);
+
+/** Brings a message up, reading older ones for it some pages back. */
+async function jump(name: string): Promise<void> {
+  const talk = state.value?.talk;
+  const msg = talk?.msgs.find((each) => each.name === name);
+  if (msg?.reply && !lines.value.some((line) => line.msg.name === name)) return emit("thread", msg.thread);
+  for (let page = 0; page < 6; page += 1) {
+    const found = list.value?.querySelector<HTMLElement>(`[data-msg="${CSS.escape(name)}"]`);
+    if (found) {
+      stuck = false;
+      anchor = null;
+      found.scrollIntoView({ block: "center" });
+      found.classList.remove("told");
+      void found.offsetWidth;
+      found.classList.add("told");
+      return;
+    }
+    if (!state.value?.talk || state.value.talk.end) break;
+    await olderTalk(props.space);
+    await nextTick();
+  }
+  say(t("gchat.talk.notHere"));
+}
+
+/* ---------- what its messages can do ---------- */
+
+const acts = computed<PaneActs>(() => ({
+  thread: (msg) => emit("thread", msg.thread),
+  quote: (msg) => composer.value?.quote(msg),
+  edit: (msg) => composer.value?.edit(msg),
+  draft: () => composer.value?.draft(),
+}));
+function editLast(): void {
+  const own = lastOf(lines.value.filter((line) => line.msg.mine && line.msg.user === me.value && !line.msg.deleted && line.msg.text));
+  if (own) composer.value?.edit(own.msg);
+}
+
+/* ---------- files dropped anywhere on it ---------- */
+
+const dropping = ref(false);
+let over = 0;
+const hasFiles = (event: DragEvent): boolean => !!event.dataTransfer?.types.includes("Files");
+function onDrop(event: DragEvent): void {
+  over = 0;
+  dropping.value = false;
+  if (!hasFiles(event) || event.defaultPrevented) return;
+  event.preventDefault();
+  void composer.value?.files([...(event.dataTransfer?.files ?? [])]);
+}
+async function again(): Promise<void> {
+  await readTalk(props.space, true);
+  await nextTick();
+  toEnd();
+}
+async function signIn(): Promise<void> {
+  try {
+    await api.gchatSignIn();
+  } catch (error) {
+    const problem = problemOf(error);
+    if (problem !== "cancelled") say(problemText(problem));
+  }
+}
+defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]) => composer.value?.files(files) });
+</script>
+
+<template>
+  <div class="tk" @dragenter="hasFiles($event) && ((over += 1), (dropping = true))" @dragleave="hasFiles($event) && (over -= 1) <= 0 && (dropping = false)" @dragover="hasFiles($event) && $event.preventDefault()" @drop="onDrop" @pointerdown="lookAt(space)">
+    <div v-if="side.stand === 'offline'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="wifi-off" :size="14" /><span>{{ t("gchat.talk.offline") }}</span></div>
+    <div v-else-if="side.stand === 'expired'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="lock" :size="14" /><span>{{ t("gchat.talk.expired") }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="signIn">{{ t("gchat.signInAgain") }}</button></div>
+    <div v-if="row?.offRecord" class="strip soft"><Icon name="clock" :size="13" /><span>{{ t("gchat.talk.offRecord") }}</span></div>
+    <div ref="list" class="ml" role="log" :aria-label="row?.title" @scroll.passive="onScroll" @wheel.passive="settled" @pointerdown="settled" @keydown="settled">
+      <div ref="inner" class="mi">
+        <p v-if="state?.older" class="mid"><Spinner :size="13" /></p>
+        <p v-else-if="state?.talk?.end && lines.length" class="mid">{{ t("gchat.talk.begin") }}</p>
+        <div v-if="!state?.talk && state?.loading" class="mid tall"><Spinner :size="16" /></div>
+        <div v-else-if="!state?.talk && state?.problem" class="mid tall"><Icon name="info" :size="18" /><span>{{ problemText(state.problem) }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="again">{{ t("gchat.again") }}</button></div>
+        <div v-else-if="state?.talk && !lines.length" class="mid tall"><Icon name="chat" :size="20" /><span>{{ t("gchat.talk.empty") }}</span></div>
+        <template v-for="line in lines" :key="line.msg.name">
+          <div v-if="line.day" class="day"><i data-h="rule"></i><span>{{ line.day }}</span><i data-h="rule"></i></div>
+          <div v-if="line.fresh" class="day fresh" data-fresh><i data-h="rule" data-tone="claude"></i><span>{{ t("gchat.talk.new") }}</span></div>
+          <GMessage :msg="line.msg" :space="space" :cont="line.cont" :small="small" :acts="acts" :thread="line.thread" :loose="line.loose" @jump="jump" />
+        </template>
+        <GSending v-for="each in waiting" :key="each.id" :out="each" :small="small" />
+      </div>
+    </div>
+    <button v-if="away" type="button" class="down" data-h="btn" data-primary data-cut="4" :title="t('gchat.talk.toEnd')" :aria-label="t('gchat.talk.toEnd')" @click="toEnd"><Icon name="chevron-down" :size="14" /></button>
+    <div v-for="(ask, at) in asked.slice(0, 1)" :key="ask.id" class="asked" data-h="pane" data-plain data-tone="claude" data-cut="7 7 7 7"><GAsk :ask="ask" :more="asked.length - 1 - at" /></div>
+    <GComposer ref="composer" :key="space" :space="space" :hint="t('gchat.box.hint', { chat: row?.title ?? '' })" :small="small" @sent="toEnd" @edit-last="editLast" />
+    <div v-if="dropping" class="drop" data-h="pane" data-plain><Icon name="upload" :size="20" /><b>{{ t("gchat.box.drop") }}</b></div>
+  </div>
+</template>
+
+<style scoped src="../mail/reset.css"></style>
+<style scoped>
+.tk {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ml {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+/* Where a pane takes its whole place, it keeps its width as it gives that up (GChatView). */
+.mi,
+.cw {
+  min-width: var(--held, 0);
+}
+.strip,
+.asked {
+  min-width: calc(var(--held, 0px) - 28px);
+}
+.mi {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 10px 6px 12px 8px;
+}
+.mid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.mid.tall {
+  flex: 1;
+  flex-direction: column;
+  min-height: 160px;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--text-subtle);
+}
+.day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 6px;
+  font-size: 11.5px;
+  color: var(--text-faint);
+}
+.day i {
+  flex: 1;
+  height: 1px;
+}
+.day.fresh span {
+  font-weight: 600;
+  color: var(--claude-text);
+}
+.strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 14px 6px;
+  padding: 8px 12px 8px 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+.strip span {
+  flex: 1;
+}
+.strip.soft {
+  padding: 2px 14px;
+  font-size: 11.5px;
+  color: var(--text-subtle);
+}
+.ab {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 11px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-soft);
+}
+.asked {
+  flex-shrink: 0;
+  max-height: 60%;
+  overflow: auto;
+  margin: 2px 14px 10px;
+}
+.down {
+  position: absolute;
+  right: 26px;
+  bottom: 122px;
+  width: 30px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--text-strong);
+}
+.drop {
+  position: absolute;
+  inset: 8px 12px 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  color: var(--text-strong);
+}
+</style>

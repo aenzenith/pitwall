@@ -21,6 +21,7 @@ use serde_json::{Map, Value};
 use super::super::activity::DayFigures;
 use super::super::assistant::undo;
 use super::super::board::Column;
+use super::super::gchat::Reach;
 use super::tools::{refused, text, Outcome};
 use super::*;
 use crate::claude::{SessionPhase, TurnKind};
@@ -67,6 +68,7 @@ enum Source {
     ClickUp,
     Calendar,
     Mail,
+    GChat,
 }
 
 /// The integration tool `name` reads, its cards too; none for the others.
@@ -75,6 +77,7 @@ fn read_source(name: &str) -> Option<Source> {
         "clickup_tasks" | "clickup_task" | "clickup_card" | "clickup_create" | "clickup_read" | "clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set" => Some(Source::ClickUp),
         "calendar_events" => Some(Source::Calendar),
         "mail_list" | "mail_read" | "mail_card" => Some(Source::Mail),
+        name if name.starts_with("gchat_") => Some(Source::GChat),
         _ => None,
     }
 }
@@ -85,6 +88,8 @@ fn read_off(source: Source, own: bool) -> &'static str {
         (Source::ClickUp, true) => "The user hasn't let you read ClickUp in Pitwall (Settings › Asistan › Integrations). Tell them so; nothing was read.",
         (Source::Calendar, true) => "The user hasn't let you read the calendar in Pitwall (Settings › Asistan › Integrations). Tell them so; nothing was read.",
         (Source::Mail, true) => "The user hasn't let you read the mail in Pitwall (Settings › Asistan › Integrations). Tell them so; nothing was read.",
+        (Source::GChat, true) => "The user hasn't let you use Google Chat in Pitwall (Settings › Asistan › Integrations). Tell them so; nothing was read.",
+        (Source::GChat, false) => "Google Chat is off in Pitwall (Settings › Integrations), so nothing of it is read. Tell the user so.",
         (Source::ClickUp, false) => "ClickUp is off in Pitwall (Settings › Integrations), so nothing of it is read. Tell the user so.",
         (Source::Calendar, false) => "The calendar is off in Pitwall (Settings › Integrations), so nothing of it is read. Tell the user so.",
         (Source::Mail, false) => "Posta, Pitwall's mail, is off (Settings › Integrations), so nothing of it is read. Tell the user so.",
@@ -182,8 +187,8 @@ struct Red {
 
 /// The acts that always come to the user on Delta's card, whatever their kind's row says short of
 /// off: a line added to Delta's own instructions stays with every conversation after it, and
-/// what is written to ClickUp is there for everyone who sees the list.
-const ALWAYS_ASKED: [&str; 6] = ["remember", "clickup_create", "clickup_comment", "clickup_subtask", "clickup_check", "clickup_set"];
+/// what is written to ClickUp or Google Chat is there for everyone who sees the list or the chat.
+const ALWAYS_ASKED: [&str; 8] = ["remember", "clickup_create", "clickup_comment", "clickup_subtask", "clickup_check", "clickup_set", "gchat_send", "gchat_react"];
 /// The most days `day_summary` tells of at once.
 const SUMMARY_DAYS: usize = 7;
 /// The longest line `remember` adds.
@@ -438,6 +443,13 @@ impl Core {
             },
             "clickup_read" | "clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set" => match self.pilot_project(args) {
                 Ok(project) => self.radio_clickup_work(&project, name, args, &|| still().or_else(|| self.pilot_read_off(Source::ClickUp))),
+                Err(outcome) => outcome,
+            },
+            name if name.starts_with("gchat_") => match self.pilot_project(args) {
+                Ok(project) => match still() {
+                    Some(why) => refused(why),
+                    None => self.radio_gchat(agent, &project, name, Some(session), args, ticked),
+                },
                 Err(outcome) => outcome,
             },
             "calendar_events" => self.pilot_calendar(args),
@@ -754,6 +766,12 @@ impl Core {
             let made = match (tool.name, &project) {
                 ("checkpoint_give", Some(project)) => self.give_args(project, &args),
                 ("clickup_comment" | "clickup_subtask" | "clickup_check" | "clickup_set", Some(project)) => self.clickup_bound_args(&project.path, &args),
+                // The chat by its id, so that what the card named is where it goes.
+                ("gchat_send", Some(project)) if text(&args, "under").is_none() => self.gchat_chat_of(&project.path, text(&args, "chat"), Reach::Write).map(|chat| {
+                    let mut args = args.clone();
+                    args["chat"] = Value::String(chat.id);
+                    args
+                }),
                 ("remember", _) => remember_line(&args).map(|line| serde_json::json!({ "line": line })),
                 _ => Ok(args.clone()),
             };
@@ -895,6 +913,31 @@ impl Core {
                 }
                 Ok(parts.join(" · "))
             }
+            "gchat_send" | "gchat_react" => {
+                // The chat by its name, and what people will read whole, never cut.
+                let path = project.map(|project| project.path.clone()).unwrap_or_default();
+                let named = ["under", "message"].iter().find_map(|key| text(args, key)).map(|id| self.gchat_message_of(&path, id)).transpose()?;
+                let chat = match &named {
+                    Some((_, space)) => self.gchat_chat_by(&path, space, Reach::Write)?,
+                    None => self.gchat_chat_of(&path, text(args, "chat"), Reach::Write)?,
+                };
+                let mut parts = vec![tool.to_string(), format!("chat: \"{}\"", one_line(&chat.name, DETAIL_VALUE))];
+                if let Some((message, _)) = &named {
+                    parts.push(format!("under: \"{}\"", one_line(&self.gchat_words_of(message)?, DETAIL_VALUE)));
+                }
+                for key in ["text", "emoji"] {
+                    if let Some(words) = text(args, key) {
+                        if words.chars().count() > DETAIL_WHOLE {
+                            return Err(format!("`{key}` is too long to show the user whole on the card: say it in {DETAIL_WHOLE} characters at most."));
+                        }
+                        parts.push(format!("{key}: \"{}\"", written_out(words)));
+                    }
+                }
+                if let Some(files) = args.get("files").and_then(Value::as_array).filter(|files| !files.is_empty()) {
+                    parts.push(format!("files: {}", files.iter().filter_map(Value::as_str).map(written_out).collect::<Vec<_>>().join(", ")));
+                }
+                Ok(parts.join(" · "))
+            }
             _ => detail_of(tool, args),
         }
     }
@@ -908,6 +951,7 @@ impl Core {
                 Source::ClickUp => (reads.clickup, integrations.clickup.on),
                 Source::Calendar => (reads.calendar, integrations.calendar.on),
                 Source::Mail => (reads.mail, integrations.mail.on),
+                Source::GChat => (reads.gchat, integrations.gchat.on && integrations.gchat.account.is_some()),
             }
         };
         match (own, on) {

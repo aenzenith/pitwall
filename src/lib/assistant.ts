@@ -21,7 +21,7 @@ export const ASSISTANT_DEFAULTS: AssistantSettings = {
   model: null,
   codexModel: null,
   allow: { tabs: "ask", servers: "ask", board: "ask", laps: "off", app: "self" },
-  reads: { clickup: false, calendar: false, mail: false },
+  reads: { clickup: false, calendar: false, mail: false, gchat: false },
   prompt: "",
   voice: true,
   keep: "day",

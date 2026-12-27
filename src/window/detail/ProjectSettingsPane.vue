@@ -14,7 +14,9 @@ import { api, snapshot } from "../../lib/store";
 import { codes } from "../../lib/tower";
 import type { Agent, Project } from "../../lib/types";
 import { isAgent } from "../../lib/types";
+import GoogleChatBonds from "../settings/GoogleChatBonds.vue";
 import CapturePages from "./CapturePages.vue";
+import { gchatOn, gchatSettings } from "../../lib/gchat/store";
 
 const props = defineProps<{ project: Project }>();
 /** `edit`: the command dialog (`null` for a new command); `close`: saved, back to the details. */
@@ -284,6 +286,13 @@ function setOpen(from: OpenFrom, value: string): void {
         <input type="checkbox" role="switch" data-h="switch" :checked="projectSettings(project).secondEye === true" @change="setSecondEye(($event.target as HTMLInputElement).checked)" />
       </label>
       <p class="hint">{{ t("secondEye.autoHint") }}</p>
+    </section>
+
+    <!-- The Google Chat chats bound to it, and what its agents may do there. -->
+    <section v-if="gchatOn && gchatSettings.account" class="group" :aria-label="t('gchat.nav')" @change.stop>
+      <div class="section-label">{{ t("gchat.nav") }}</div>
+      <p class="hint">{{ t("gchat.settings.projectHint") }}</p>
+      <GoogleChatBonds :path="project.path" />
     </section>
 
     <section class="group" :aria-label="t('detail.codeHeading')">

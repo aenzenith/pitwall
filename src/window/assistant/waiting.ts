@@ -10,6 +10,7 @@ import { assistantSettings } from "../../lib/assistant";
 import { codes, isHidden, isRed, pageAsked, runCall } from "../../lib/checkpoint";
 import { agentKey } from "../../lib/format";
 import { t } from "../../lib/i18n";
+import { asks as chatAsks, gchatFresh, gchatOn, openChat } from "../../lib/gchat/store";
 import { mailOn, mailSummary } from "../../lib/mail";
 import { join, meetings, SERVICE_NAMES } from "../../lib/meetings";
 import { lapList, radio, unreadRun, type RadioItem } from "../../lib/overview";
@@ -45,7 +46,7 @@ export type WaitRow = {
 const MEETING_AHEAD_MS = 60 * 60_000;
 
 /** The order the rows come in: what blocks an agent first, what can wait last. */
-const RANK = { ask: 0, crash: 1, red: 2, lapWait: 3, finished: 4, review: 5, pr: 6, held: 7, lapFailed: 8, meeting: 9, mail: 10 } as const;
+const RANK = { ask: 0, crash: 1, red: 2, lapWait: 3, finished: 4, review: 5, pr: 6, held: 7, lapFailed: 8, meeting: 9, mail: 10, gchat: 11 } as const;
 
 /** A session's name, where the sessions page has it. */
 function titleOf(session: string | null): string {
@@ -228,6 +229,39 @@ export const waitingRows = computed<WaitRow[]>(() => {
       verb: t("assistant.waiting.go.mail"),
       overview: false,
       go: () => (pageAsked.value = "mail"),
+    });
+  }
+
+  // An agent's message that waits for a yes is the user's to answer whatever Delta may read.
+  if (gchatOn.value && chatAsks.value.length) {
+    const first = chatAsks.value[0];
+    add(RANK.ask, {
+      key: `gchat:${first.id}`,
+      icon: "chat",
+      tone: "warn",
+      place: t("gchat.page"),
+      what: t("gchat.ask.count", { count: chatAsks.value.length }),
+      sub: first.title,
+      at: null,
+      ahead: null,
+      verb: t("assistant.waiting.go.open"),
+      overview: false,
+      go: () => openChat(first.space),
+    });
+  }
+  if (reads?.gchat && gchatOn.value && gchatFresh.value > 0) {
+    add(RANK.gchat, {
+      key: "gchat",
+      icon: "chat",
+      tone: "muted",
+      place: t("gchat.page"),
+      what: t("gchat.fresh", { count: gchatFresh.value }),
+      sub: "",
+      at: null,
+      ahead: null,
+      verb: t("assistant.waiting.go.open"),
+      overview: false,
+      go: () => (pageAsked.value = "gchat"),
     });
   }
 

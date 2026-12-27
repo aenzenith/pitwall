@@ -9,6 +9,7 @@ import { ASSISTANT_PROMPT_MAX, assistantSettings, useAssistantForm } from "../..
 import { clickupOn } from "../../lib/clickup";
 import { compactText, moneyText } from "../../lib/fuel";
 import { language, t, type Key } from "../../lib/i18n";
+import { gchatOn } from "../../lib/gchat/store";
 import { mailOn } from "../../lib/mail";
 import { isMac, keys, TERMINAL_MOD } from "../../lib/platform";
 import { assistantModelOf, partOf } from "../../lib/agentParts";
@@ -27,7 +28,7 @@ import VoiceSettings, { type VoiceSettingsValue } from "./VoiceSettings.vue";
  * words under Pitwall's instructions, and its bar. Each change goes to the core at once
  * (`assistant_set`), the prompt as its field is left; this Mac's own.
  */
-const emit = defineEmits<{ projects: []; integration: [id: "clickup" | "calendar" | "mail"] }>();
+const emit = defineEmits<{ projects: []; integration: [id: "clickup" | "calendar" | "mail" | "gchat"] }>();
 
 const saved = assistantSettings;
 /** Each change goes to the core at once, on top of what was last sent (lib/assistant). */
@@ -106,6 +107,7 @@ const READS = computed<Array<{ id: ReadSource; name: Key; hint: Key; off: Key; o
     ? [{ id: "calendar" as const, name: "calendar.name" as const, hint: "settings.assistant.reads.calendarHint" as const, off: "settings.assistant.reads.calendarOff" as const, on: snapshot.value?.settings.integrations?.calendar?.on === true }]
     : []),
   { id: "mail", name: "mail.nav", hint: "settings.assistant.reads.mailHint", off: "settings.assistant.reads.mailOff", on: mailOn.value },
+  { id: "gchat", name: "gchat.nav", hint: "settings.assistant.reads.gchatHint", off: "settings.assistant.reads.gchatOff", on: gchatOn.value },
 ]);
 
 function setRead(event: Event, source: ReadSource): void {

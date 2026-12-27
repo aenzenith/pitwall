@@ -42,10 +42,18 @@ const READ_WAIT: Duration = Duration::from_millis(200);
 const READ_TRIES: usize = 10;
 const USER_AGENT: &str = "Pitwall";
 
-/// The client a build carries: its id, and for Google the secret an installed app is given.
-struct Client {
-    id: String,
-    secret: Option<String>,
+/// The client a build carries: its id, and for Google the secret an installed app is given. Google
+/// Chat's sign-in (`gchat/`) runs with the same one, or with one the user gave.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Client {
+    pub id: String,
+    pub secret: Option<String>,
+}
+
+impl std::fmt::Debug for Client {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Client(•••)")
+    }
 }
 
 /// A value given at compile time, or in a debug build from the environment as it runs. Never logged.
@@ -58,7 +66,7 @@ fn given(built: Option<&'static str>, name: &str) -> Option<String> {
     built
 }
 
-fn client(provider: Provider) -> Option<Client> {
+pub fn client(provider: Provider) -> Option<Client> {
     match provider {
         Provider::Google => Some(Client {
             id: given(option_env!("PITWALL_GOOGLE_CLIENT_ID"), "PITWALL_GOOGLE_CLIENT_ID")?,
@@ -83,6 +91,13 @@ pub struct Tokens {
     pub expires_at: u64,
     /// The signed-in address, from the ID token (`email`, `preferred_username`).
     pub email: Option<String>,
+    /// The signed-in user's name and id at the provider, from the ID token (`name`, `sub`).
+    pub name: Option<String>,
+    pub subject: Option<String>,
+    /// The permissions the user really gave (`scope`), when the answer names them.
+    pub scope: Option<String>,
+    /// The Drive files picked, when the sign-in was a pick (`Flow::pick`).
+    pub picked: Vec<String>,
 }
 
 impl std::fmt::Debug for Tokens {
@@ -164,7 +179,8 @@ enum Judged {
     /// Not the redirect (another path, another method, a state that isn't this sign-in's): a 404,
     /// and the listener waits on.
     NotFound,
-    Code(String),
+    /// The code, and the Drive files picked with it (`picked_file_ids`).
+    Code(String, Vec<String>),
     /// The provider sent the user back with an error: the sign-in is over.
     Failed(Problem),
 }
@@ -196,7 +212,10 @@ fn judge(head: &str, state: &str) -> Judged {
         return Judged::Failed(if error == "access_denied" { Problem::Cancelled } else { Problem::Auth });
     }
     match param("code") {
-        Some(code) if !code.is_empty() => Judged::Code(code.to_string()),
+        Some(code) if !code.is_empty() => {
+            let picked = param("picked_file_ids").unwrap_or("").split(',').map(str::trim).filter(|id| !id.is_empty()).map(String::from).collect();
+            Judged::Code(code.to_string(), picked)
+        }
         _ => Judged::NotFound,
     }
 }
@@ -218,7 +237,26 @@ impl Flow {
         Flow::open(provider, client, hint)
     }
 
+    /// Google's sign-in for `scope` with `client` (Google Chat's, `gchat/`).
+    pub fn begin_google(client: Client, scope: &str, hint: Option<&str>) -> Result<Flow, Problem> {
+        Flow::open_for(Provider::Google, client, scope, &[], hint)
+    }
+
+    /// Google's file picker, in the browser: a sign-in for the picked files alone (`drive.file`),
+    /// whose redirect names them.
+    pub fn pick(client: Client, hint: Option<&str>) -> Result<Flow, Problem> {
+        Flow::open_for(Provider::Google, client, "https://www.googleapis.com/auth/drive.file", &[("trigger_onepick", "true"), ("allow_multiple", "true")], hint)
+    }
+
     fn open(provider: Provider, client: Client, hint: Option<&str>) -> Result<Flow, Problem> {
+        let scope = match provider {
+            Provider::Google => GOOGLE_SCOPE,
+            Provider::Microsoft => MICROSOFT_SCOPE,
+        };
+        Flow::open_for(provider, client, scope, &[], hint)
+    }
+
+    fn open_for(provider: Provider, client: Client, scope: &str, more: &[(&'static str, &str)], hint: Option<&str>) -> Result<Flow, Problem> {
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).map_err(|_| Problem::Busy)?;
         let port = listener.local_addr().map_err(|_| Problem::Busy)?.port();
         let mut listeners = vec![listener];
@@ -247,18 +285,19 @@ impl Flow {
         ];
         let authorize = match provider {
             Provider::Google => {
-                params.push(("scope", GOOGLE_SCOPE.to_string()));
+                params.push(("scope", scope.to_string()));
                 params.push(("access_type", "offline".to_string()));
                 params.push(("prompt", "consent".to_string()));
                 GOOGLE_AUTHORIZE
             }
             Provider::Microsoft => {
-                params.push(("scope", MICROSOFT_SCOPE.to_string()));
+                params.push(("scope", scope.to_string()));
                 params.push(("prompt", "select_account".to_string()));
                 params.push(("response_mode", "query".to_string()));
                 MICROSOFT_AUTHORIZE
             }
         };
+        params.extend(more.iter().map(|(key, value)| (*key, value.to_string())));
         if let Some(hint) = hint.map(str::trim).filter(|hint| !hint.is_empty()) {
             params.push(("login_hint", hint.to_string()));
         }
@@ -276,12 +315,12 @@ impl Flow {
     /// words in the user's language: go back to Pitwall), checks the state, trades the code for
     /// tokens. Any other request to the listener gets a 404 and is otherwise ignored.
     pub fn finish(self, timeout: Duration, cancel: &AtomicBool, page: &str) -> Result<Tokens, Problem> {
-        let code = self.wait_code(timeout, cancel, page)?;
-        self.exchange(&code)
+        let (code, picked) = self.wait_code(timeout, cancel, page)?;
+        Ok(Tokens { picked, ..self.exchange(&code)? })
     }
 
     /// The loopback half of `finish`: the code the redirect brought, nothing asked of anyone.
-    fn wait_code(&self, timeout: Duration, cancel: &AtomicBool, page: &str) -> Result<String, Problem> {
+    fn wait_code(&self, timeout: Duration, cancel: &AtomicBool, page: &str) -> Result<(String, Vec<String>), Problem> {
         let until = Instant::now() + timeout;
         loop {
             if cancel.load(Ordering::Relaxed) {
@@ -310,7 +349,7 @@ impl Flow {
     }
 
     /// Reads one request and answers it; what it ended, when it was the redirect.
-    fn answer(&self, mut stream: TcpStream, cancel: &AtomicBool, page: &str) -> Option<Result<String, Problem>> {
+    fn answer(&self, mut stream: TcpStream, cancel: &AtomicBool, page: &str) -> Option<Result<(String, Vec<String>), Problem>> {
         stream.set_nonblocking(false).ok()?;
         stream.set_read_timeout(Some(READ_WAIT)).ok()?;
         stream.set_write_timeout(Some(Duration::from_secs(2))).ok()?;
@@ -333,9 +372,9 @@ impl Flow {
                 respond(&mut stream, "404 Not Found", "");
                 None
             }
-            Judged::Code(code) => {
+            Judged::Code(code, picked) => {
                 respond(&mut stream, "200 OK", page);
-                Some(Ok(code))
+                Some(Ok((code, picked)))
             }
             Judged::Failed(problem) => {
                 respond(&mut stream, "200 OK", page);
@@ -363,10 +402,13 @@ impl Flow {
 /// The signed-in address the ID token carries. Its signature isn't checked: it came straight from
 /// the provider's token endpoint over TLS, in answer to this app's own request (OpenID Connect
 /// Core §3.1.3.7 lets a client take such a token's claims as they are).
-fn email_of(id_token: &str) -> Option<String> {
+fn claims_of(id_token: &str) -> Option<Value> {
     let payload = id_token.split('.').nth(1)?;
     let bytes = URL_SAFE_NO_PAD.decode(payload.trim_end_matches('=')).ok()?;
-    let claims: Value = serde_json::from_slice(&bytes).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn email_of(claims: &Value) -> Option<String> {
     let email = claims.get("email").and_then(Value::as_str).or_else(|| claims.get("preferred_username").and_then(Value::as_str).filter(|name| name.contains('@')))?;
     Some(email.trim().to_string()).filter(|email| !email.is_empty())
 }
@@ -399,17 +441,27 @@ fn token(provider: Provider, form: &[(&str, &str)], refreshing: bool) -> Result<
         _ => None,
     }
     .unwrap_or(3600);
+    let claims = json.get("id_token").and_then(Value::as_str).and_then(claims_of).unwrap_or(Value::Null);
+    let claim = |name: &str| claims.get(name).and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty()).map(String::from);
     Ok(Tokens {
         access: access.to_string(),
         refresh: json.get("refresh_token").and_then(Value::as_str).filter(|token| !token.is_empty()).map(String::from),
         expires_at: now_ms() + expires_in.saturating_mul(1000),
-        email: json.get("id_token").and_then(Value::as_str).and_then(email_of),
+        email: email_of(&claims),
+        name: claim("name"),
+        subject: claim("sub"),
+        scope: json.get("scope").and_then(Value::as_str).map(String::from),
+        picked: Vec::new(),
     })
 }
 
 /// A new access token from a refresh token; `Expired` when the provider refuses it.
 pub fn refresh(provider: Provider, refresh_token: &str) -> Result<Tokens, Problem> {
-    let client = client(provider).ok_or(Problem::NoOAuth)?;
+    refresh_as(provider, &client(provider).ok_or(Problem::NoOAuth)?, refresh_token)
+}
+
+/// The same with the client the sign-in was made with.
+pub fn refresh_as(provider: Provider, client: &Client, refresh_token: &str) -> Result<Tokens, Problem> {
     let mut form: Vec<(&str, &str)> = vec![("grant_type", "refresh_token"), ("refresh_token", refresh_token), ("client_id", &client.id)];
     if let Some(secret) = &client.secret {
         form.push(("client_secret", secret));
@@ -418,6 +470,13 @@ pub fn refresh(provider: Provider, refresh_token: &str) -> Result<Tokens, Proble
         form.push(("scope", MICROSOFT_SCOPE));
     }
     token(provider, &form, true)
+}
+
+/// A Google sign-in taken back at Google. It takes every token of the same client and account with
+/// it, so it is asked only where no other sign-in of the user's shares them (`core/gchat/`).
+pub fn revoke_google(refresh_token: &str) -> Result<(), Problem> {
+    let answer = crate::net::agent(TOKEN_TIMEOUT, USER_AGENT).post("https://oauth2.googleapis.com/revoke").send_form([("token", refresh_token)]).map_err(|error| http_problem(&error))?;
+    if answer.status().is_success() || answer.status().as_u16() == 400 { Ok(()) } else { Err(Problem::Server) }
 }
 
 pub fn imap_server(provider: Provider) -> Server {
@@ -459,7 +518,8 @@ mod tests {
     #[test]
     fn only_this_sign_ins_redirect_ends_the_wait() {
         let state = "S3cr3t";
-        assert_eq!(judge("GET /?code=4%2F0Ab&state=S3cr3t HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", state), Judged::Code("4/0Ab".into()));
+        assert_eq!(judge("GET /?code=4%2F0Ab&state=S3cr3t HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", state), Judged::Code("4/0Ab".into(), Vec::new()));
+        assert_eq!(judge("GET /?code=abc&picked_file_ids=1a%2C2b&state=S3cr3t HTTP/1.1", state), Judged::Code("abc".into(), vec!["1a".into(), "2b".into()]));
         assert_eq!(judge("GET /?code=abc&state=other HTTP/1.1", state), Judged::NotFound);
         assert_eq!(judge("GET /?code=abc HTTP/1.1", state), Judged::NotFound);
         assert_eq!(judge("GET /favicon.ico HTTP/1.1", state), Judged::NotFound);
@@ -494,7 +554,7 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let code = flow.wait_code(Duration::from_secs(10), &cancel, "<p>Back to Pitwall</p>");
         let (favicon, forged, real) = browser.join().unwrap();
-        assert_eq!(code, Ok("the-code".to_string()));
+        assert_eq!(code, Ok(("the-code".to_string(), Vec::new())));
         assert!(favicon.starts_with("HTTP/1.1 404") && forged.starts_with("HTTP/1.1 404"));
         assert!(real.starts_with("HTTP/1.1 200") && real.ends_with("<p>Back to Pitwall</p>"));
 

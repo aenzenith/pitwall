@@ -41,6 +41,7 @@ import OverviewRadio from "./OverviewRadio.vue";
 import OverviewTower from "./OverviewTower.vue";
 import OverviewTray from "./OverviewTray.vue";
 import { around, length, momentParams } from "./words";
+import { gchatFresh, gchatSettings } from "../../lib/gchat/store";
 import { mailSettings, mailSummary } from "../../lib/mail";
 
 /** The radio (OverviewRadio) and the cards up next (OverviewTray) in the lower corners: hidden for
@@ -101,6 +102,9 @@ const waits = computed(() => around(t("popover.waiting", { count: waitCount.valu
 const servers = computed(() => around(t("flag.servers", { count: serverCount.value }), String(serverCount.value)));
 /** Posta's count (while it is on and the Overview shows it): the new mail written to the user. */
 const mailFreshCount = computed(() => (mailSettings.value.overview ? (mailSummary.value?.fresh ?? 0) : 0));
+/** Google Chat's, the same way: the messages written to the user. */
+const chatFreshCount = computed(() => (gchatSettings.value.overview ? gchatFresh.value : 0));
+const chatFreshWords = computed(() => around(t("gchat.chip.fresh", { count: chatFreshCount.value }), String(chatFreshCount.value)));
 const mailFreshWords = computed(() => around(t("mail.chip.fresh", { count: mailFreshCount.value }), String(mailFreshCount.value)));
 
 /* ---------- the lane looked at ---------- */
@@ -1404,6 +1408,9 @@ onBeforeUnmount(() => {
            lights its plate, and a click opens Posta. -->
       <button v-if="mailFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" @click="emit('openPage', 'mail')">
         <i data-h="dot" data-tone="white" aria-hidden="true"></i>{{ mailFreshWords[0] }}<b>{{ mailFreshWords[1] }}</b>{{ mailFreshWords[2] }}
+      </button>
+      <button v-if="chatFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" @click="emit('openPage', 'gchat')">
+        <i data-h="dot" data-tone="white" aria-hidden="true"></i>{{ chatFreshWords[0] }}<b>{{ chatFreshWords[1] }}</b>{{ chatFreshWords[2] }}
       </button>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <HorizonRuler />

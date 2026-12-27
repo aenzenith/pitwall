@@ -51,6 +51,7 @@ import ClickUpMark from "./settings/ClickUpMark.vue";
 import CalendarMark from "./settings/CalendarMark.vue";
 import CalendarPart from "./settings/CalendarPart.vue";
 import MailPart from "./settings/MailPart.vue";
+import GoogleChatPart from "./settings/GoogleChatPart.vue";
 import CodeHostPart from "./settings/CodeHostPart.vue";
 import HostMark from "./settings/HostMark.vue";
 import { clickupConnecting, clickupOn, clickupView, forgetClickUpLists } from "../lib/clickup";
@@ -58,6 +59,7 @@ import { HOST_NAMES, bitbucketConnecting, hostsView, loadHostsView } from "../li
 import { calendarAsking, calendarSettings, calendarView, loadCalendarView } from "../lib/calendar";
 import type { IntegrationRow } from "../lib/integrations";
 import { turnIntegration } from "../lib/integrationSwitch";
+import { gchatOn, gchatSettings, gchatSettingsAsked, loadView as loadGchatView, view as gchatView } from "../lib/gchat/store";
 import { loadMailView, mailOn, mailSettings, mailSettingsAsked, mailView, needsUser } from "../lib/mail";
 
 type Tab = "phone" | "general" | "appearance" | "projects" | "servers" | "editor" | "terminal" | "files" | "claude" | "assistant" | "integrations" | "notifications" | "about";
@@ -117,9 +119,10 @@ const soundEvents: Array<{ id: keyof Settings["sounds"]; label: Key; claude: boo
   { id: "serverReady", label: "sound.event.serverReady", claude: false },
   { id: "commandDone", label: "sound.event.commandDone", claude: false },
   { id: "mailNew", label: "sound.event.mailNew", claude: false },
+  { id: "chatMessage", label: "sound.event.chatMessage", claude: false },
 ];
-/** The sounds offered: Posta's while it is on. */
-const shownSounds = computed(() => soundEvents.filter((event) => event.id !== "mailNew" || mailOn.value));
+/** The sounds offered: Posta's and Google Chat's while they are on. */
+const shownSounds = computed(() => soundEvents.filter((event) => (event.id !== "mailNew" || mailOn.value) && (event.id !== "chatMessage" || gchatOn.value)));
 
 /** The sounds the user added, as the core lists them now. */
 const customSounds = computed(() => snapshot.value?.settings.customSounds ?? []);
@@ -312,9 +315,11 @@ watch(agentPicked, turnAgent);
 /** The Agents tab shows the list and one agent's part, which scrolls by itself; so does Integrations. */
 const split = computed(() => (shown.value === "claude" && agentsTab.value) || shown.value === "integrations");
 
-/** Settings › Integrations: the integration whose part shows (Posta's when its page asked). */
-const integration = ref(mailSettingsAsked.value ? "mail" : "clickup");
+/** Settings › Integrations: the integration whose part shows (Posta's or Google Chat's when its
+ * page asked). */
+const integration = ref(gchatSettingsAsked.value ? "gchat" : mailSettingsAsked.value ? "mail" : "clickup");
 mailSettingsAsked.value = false;
+gchatSettingsAsked.value = false;
 /** ClickUp's row: how it stands, and its switch once a token is kept. */
 const clickupRow = computed<IntegrationRow>(() => {
   const connected = !!clickupView.value?.connected;
@@ -385,6 +390,24 @@ watch(
   },
   { immediate: true },
 );
+/** Google Chat's row: its account, or how it stands, and its switch. */
+const ChatMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(Icon, { name: "chat", size: props.size }) });
+const gchatRow = computed<IntegrationRow>(() => {
+  const own = gchatSettings.value;
+  const stand = gchatView.value?.stand;
+  const lost = own.on && (stand === "expired" || stand === "refused");
+  let line = t("gchat.settings.off");
+  if (lost) line = t("gchat.stand.expired");
+  else if (own.on) line = own.account?.address ?? t("clickup.state.none");
+  return { id: "gchat", name: t("gchat.nav"), mark: ChatMark, line, warn: lost, faded: !own.on, on: own.on };
+});
+watch(
+  () => shown.value === "integrations",
+  (seen) => {
+    if (seen) void loadGchatView();
+  },
+  { immediate: true },
+);
 /** Bitbucket's and GitHub's marks, as the list draws a row's mark. */
 const BitbucketMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(HostMark, { host: "bitbucket", size: props.size }) });
 const GithubMark = defineComponent({ props: { size: Number }, setup: (props) => () => h(HostMark, { host: "github", size: props.size }) });
@@ -421,7 +444,7 @@ watch(
   { immediate: true },
 );
 /** Every integration's row, in the list's order. */
-const integrationRows = computed<IntegrationRow[]>(() => [bitbucketRow.value, githubRow.value, clickupRow.value, ...(isMac ? [calendarRow.value] : []), mailRow.value]);
+const integrationRows = computed<IntegrationRow[]>(() => [bitbucketRow.value, githubRow.value, clickupRow.value, ...(isMac ? [calendarRow.value] : []), mailRow.value, gchatRow.value]);
 /** An integration's switch: each goes to the core by its own command (`turnIntegration`). */
 function turnOn(id: string, on: boolean): void {
   void turnIntegration[id]?.(on);
@@ -485,7 +508,7 @@ const form = reactive<Settings>({
   fuelEvery: 15,
   serversInBar: true,
   claudesInBar: true,
-  sounds: { claudeFinished: "boxbox", claudeAsking: "limiter", serverCrashed: "yellowflag", serverReady: "lightsout", commandDone: "", mailNew: "envelope" },
+  sounds: { claudeFinished: "boxbox", claudeAsking: "limiter", serverCrashed: "yellowflag", serverReady: "lightsout", commandDone: "", mailNew: "envelope", chatMessage: "envelope" },
   launchAtLogin: false,
   shortcut: true,
   shortcutKeys: isMac ? "Alt+Shift+KeyP" : "Ctrl+Alt+KeyP",
@@ -1525,6 +1548,7 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
                 <ClickUpPart v-else-if="integration === 'clickup'" :seen="shown === 'integrations'" />
                 <CalendarPart v-else-if="integration === 'calendar'" :seen="shown === 'integrations'" />
                 <MailPart v-else-if="integration === 'mail'" :seen="shown === 'integrations'" />
+                <GoogleChatPart v-else-if="integration === 'gchat'" :seen="shown === 'integrations'" />
               </div>
             </div>
           </div>

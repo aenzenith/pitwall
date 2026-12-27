@@ -117,11 +117,78 @@ pub struct ProjectSettings {
     /// added or used. Changed through Posta's own commands only.
     #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "mail_rules")]
     pub mail: Vec<crate::mail::rules::Rule>,
+    /// The Google Chat chats bound to the project, each with what its agents may do there
+    /// (`core/gchat/bonds.rs`): its own word, over what a chat lets every project's do
+    /// (`GChatSettings::everywhere`). In a backup like the rest of the project's settings, what the agents
+    /// may do left out; changed through Google Chat's own commands only.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "chats")]
+    pub gchat: Vec<ProjectChat>,
     /// The pages of it taken as a card is given and once it is done (Önce / Sonra,
     /// `core/captures.rs`); none: never set. In a backup like the rest of the project's settings;
     /// the sign-in its captures use is not here.
     #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "capture_or_none")]
     pub capture: Option<ProjectCapture>,
+}
+
+/// A Google Chat chat bound to a project: a space, a group chat or a direct message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProjectChat {
+    /// Google's name for it (`spaces/…`).
+    pub space: String,
+    /// What it was called when it was last seen.
+    pub name: String,
+    pub kind: ChatKind,
+    pub agents: ChatRight,
+}
+
+impl Default for ProjectChat {
+    fn default() -> Self {
+        Self { space: String::new(), name: String::new(), kind: ChatKind::Space, agents: ChatRight::Ask }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatKind {
+    #[default]
+    Space,
+    Group,
+    /// A direct message with one person.
+    Direct,
+    /// A direct message with a Chat app.
+    App,
+}
+
+/// What the project's agents may do in a chat bound to it: nothing, read, write once the user said
+/// yes to each message, or write at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatRight {
+    None,
+    Read,
+    #[default]
+    Ask,
+    Send,
+}
+
+/// A project's chats as a file names them: each once, of a name Google gives, a right it doesn't
+/// know read as asking.
+pub(crate) fn chats<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<ProjectChat>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    let mut kept: Vec<ProjectChat> = Vec::new();
+    for mut entry in value.as_array().cloned().unwrap_or_default() {
+        if let Some(right) = entry.get("agents") {
+            if serde_json::from_value::<ChatRight>(right.clone()).is_err() {
+                entry["agents"] = Value::from("ask");
+            }
+        }
+        let Ok(chat) = serde_json::from_value::<ProjectChat>(entry) else { continue };
+        if crate::gchat::names::is_space(&chat.space) && !kept.iter().any(|known| known.space == chat.space) {
+            kept.push(chat);
+        }
+    }
+    Ok(kept)
 }
 
 /// What a project's captures take, and whether they do.
@@ -294,6 +361,61 @@ pub struct Integrations {
     pub github: HostSettings,
     /// Posta (`core/mail/`, `docs/MAIL.md`): off until the user turns it on; its accounts with it.
     pub mail: MailSettings,
+    /// Google Chat (`core/gchat/`): off until the user turns it on; its account with it.
+    pub gchat: GChatSettings,
+}
+
+/// Settings › Integrations › Google Chat. Nothing is asked of Google while `on` is false or no one
+/// is signed in. No secret is ever kept here: the refresh token and a client of the user's own are
+/// in the system's keyring alone (`gchat::secret`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GChatSettings {
+    pub on: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account: Option<GChatAccount>,
+    /// The sign-in runs with the client the user gave, in place of Pitwall's.
+    pub own_client: bool,
+    pub notify: GChatNotify,
+    /// A banner holds the message's words; off, only who wrote and where.
+    pub notify_text: bool,
+    /// The Overview's chip.
+    pub overview: bool,
+    /// The count beside the menu bar's icon.
+    pub bar: bool,
+    /// The chats bound to every project at once, those added later too, each with what their agents
+    /// may do there; a project's own bond (`ProjectSettings::gchat`) goes before it. In a backup with
+    /// the projects, as those are.
+    #[serde(skip_serializing_if = "Vec::is_empty", deserialize_with = "chats")]
+    pub everywhere: Vec<ProjectChat>,
+}
+
+impl Default for GChatSettings {
+    fn default() -> Self {
+        Self { on: false, account: None, own_client: false, notify: GChatNotify::default(), notify_text: true, overview: true, bar: false, everywhere: Vec::new() }
+    }
+}
+
+/// Who is signed in: Google's id for them, and the permissions they gave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GChatAccount {
+    pub name: String,
+    pub address: String,
+    /// `users/…`.
+    pub user: String,
+    /// The scopes given, each without its address (`chat.messages`).
+    pub scopes: Vec<String>,
+}
+
+/// Which new messages are told of: direct ones and those that name the user, all, or none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum GChatNotify {
+    #[default]
+    Mentions,
+    All,
+    Off,
 }
 
 /// Settings › Integrations › Posta. Nothing is read or asked of any server while `on` is false or
@@ -418,7 +540,7 @@ impl Default for HostNotify {
 
 impl Default for Integrations {
     fn default() -> Self {
-        Self { clickup: IntegrationSwitch::default(), calendar: CalendarSettings::default(), bitbucket: HostSettings::default(), github: HostSettings::github(), mail: MailSettings::default() }
+        Self { clickup: IntegrationSwitch::default(), calendar: CalendarSettings::default(), bitbucket: HostSettings::default(), github: HostSettings::github(), mail: MailSettings::default(), gchat: GChatSettings::default() }
     }
 }
 
@@ -651,11 +773,13 @@ pub struct Sounds {
     /// New mail Posta tells of (`SignalKind::MailNew`): Zarf, the soft one, unless the user picks
     /// another.
     pub mail_new: String,
+    /// A new message Google Chat tells of (`SignalKind::ChatMessage`).
+    pub chat_message: String,
 }
 
 impl Sounds {
     /// Each event's sound beside the one it plays by default.
-    pub fn each_mut(&mut self) -> [(&mut String, String); 6] {
+    pub fn each_mut(&mut self) -> [(&mut String, String); 7] {
         let defaults = Self::default();
         [
             (&mut self.claude_finished, defaults.claude_finished),
@@ -664,6 +788,7 @@ impl Sounds {
             (&mut self.server_ready, defaults.server_ready),
             (&mut self.command_done, defaults.command_done),
             (&mut self.mail_new, defaults.mail_new),
+            (&mut self.chat_message, defaults.chat_message),
         ]
     }
 }
@@ -686,6 +811,7 @@ impl Default for Sounds {
             server_ready: "lightsout".into(),
             command_done: String::new(),
             mail_new: "envelope".into(),
+            chat_message: "envelope".into(),
         }
     }
 }
@@ -1434,13 +1560,15 @@ impl Default for AssistantSettings {
 
 /// The integrations Delta reads (`core/radio/pilot_tools.rs`), each its own switch, all off until
 /// the user turns them on: ClickUp's tasks of the lists bound in Pitwall, the calendar's events of
-/// today and tomorrow, the mail of the INBOXes held. What it reads goes to the agent that runs it.
+/// today and tomorrow, the mail of the INBOXes held, Google Chat's bound chats. What it reads goes to the agent that runs it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AssistantReads {
     pub clickup: bool,
     pub calendar: bool,
     pub mail: bool,
+    /// Google Chat's chats bound to a project, and no other.
+    pub gchat: bool,
 }
 
 /// Each kind of Delta's acts and what it may do (`ASSISTANT_ALLOW`).
@@ -1924,6 +2052,15 @@ impl Settings {
     /// The ClickUp list project `path` works with: its own, else its team's (`Team::clickup`).
     pub fn clickup_of(&self, path: &str) -> Option<ProjectClickUp> {
         self.projects.get(path).and_then(|project| project.clickup.clone()).or_else(|| self.team_of(path)?.clickup.clone())
+    }
+
+    /// The Google Chat chats project `path` has a word on: its own, then those of every project it
+    /// has none of its own for. One its agents may do nothing in is among them.
+    pub fn chats_of(&self, path: &str) -> Vec<ProjectChat> {
+        let mut chats = self.project(path).gchat;
+        let others: Vec<ProjectChat> = self.integrations.gchat.everywhere.iter().filter(|chat| !chats.iter().any(|own| own.space == chat.space)).cloned().collect();
+        chats.extend(others);
+        chats
     }
 
     /// The projects these settings knew of before Pitwall kept a list of its own (`added`): those

@@ -17,7 +17,7 @@ export const SIDE = 232;
  * (`data-files-toggle`, `data-canvases`) or where the app's own window is dragged. */
 export function outsidePress(event: PointerEvent): boolean {
   const target = event.button === 0 && event.target instanceof Element ? event.target : null;
-  if (!target || target.closest(".files-win, .canvas-win, .files-nav, [data-files-toggle], [data-canvases]")) return false;
+  if (!target || target.closest(".files-win, .canvas-win, .gchat-win, .files-nav, [data-files-toggle], [data-canvases]")) return false;
   // A press that drags the app's window (a region's bare ground, not a control in it).
   return !target.closest("[data-tauri-drag-region]") || !!target.closest("button, input, select, textarea, a, [role='button'], [role='link']");
 }

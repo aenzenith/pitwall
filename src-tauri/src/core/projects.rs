@@ -349,6 +349,8 @@ impl Core {
             project.chat_trusted = inner.settings.project(path).chat_trusted;
             // Nor its mail rules, which are Posta's commands' alone (`core/mail/`).
             project.mail = inner.settings.project(path).mail;
+            // Nor its Google Chat chats and what its agents may do there (`core/gchat/`).
+            project.gchat = inner.settings.project(path).gchat;
             project.capture = project.capture.map(crate::settings::ProjectCapture::checked);
             // Nor what a newer Pitwall keeps there for its later agents (`agentStarts`): the form
             // says the known agents' parts alone.

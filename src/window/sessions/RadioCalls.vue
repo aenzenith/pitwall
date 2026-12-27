@@ -111,6 +111,14 @@ function result(call: RadioCall): string {
       return t(came.awake ? "radio.result.tabAwake" : "radio.result.tabMaySleep", { name: came.name });
     case "pages":
       return t("radio.result.pages", { count: came.count });
+    case "chatList":
+      return t("radio.result.chats", { count: came.count });
+    case "chatRead":
+      return [came.name, t("radio.result.messages", { count: came.count })].filter(Boolean).join(" · ");
+    case "chatSent":
+      return t("radio.result.chatSent", { name: came.name });
+    case "chatAsked":
+      return t("radio.result.chatAsked", { name: came.name });
     case "canvasShown":
       return t("radio.result.canvasShown", { title: came.title });
     case "canvasAnswers":

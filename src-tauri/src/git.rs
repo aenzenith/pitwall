@@ -149,6 +149,23 @@ pub fn standing(parent: &Path, name: &str) -> Standing {
     }
 }
 
+/// Whether Git leaves the file at `relative` in `folder` out (one it tracks it never does); false
+/// where there is no repository, none when Git can't say.
+pub fn ignores(folder: &str, relative: &Path) -> Option<bool> {
+    if !Path::new(folder).ancestors().any(|above| above.join(".git").exists()) {
+        return Some(false);
+    }
+    let mut command = read_command(folder);
+    for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"] {
+        command.env_remove(name);
+    }
+    match crate::process::output_within(command.args(["check-ignore", "-q", "--"]).arg(relative), STATUS_LIMIT).ok()?.status.code() {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
+    }
+}
+
 /// `git fetch` in the repository at `path`, from its branch's remote, for the commits coming in.
 /// It moves the remote-tracking branches alone: no local branch, the index or the work tree.
 /// Nothing asks for anything: git's own prompt is off, a credential manager shows no window, and

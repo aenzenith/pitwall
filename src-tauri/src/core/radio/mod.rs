@@ -33,6 +33,7 @@ use crate::mcp::{self, receive, same_secret, send, Call, Endpoint, Hello, Reply,
 mod board_tools;
 mod canvas_tools;
 mod clickup_tools;
+mod gchat_tools;
 mod lap_tools;
 mod pilot_tools;
 mod tab_tools;
@@ -209,6 +210,13 @@ pub enum CallResult {
     /// A canvas put up for the user, by its title; the answers read, how many.
     CanvasShown { title: String },
     CanvasAnswers { count: usize },
+    /// The project's Google Chat chats listed: how many.
+    ChatList { count: usize },
+    /// Messages read of one of them, by its name (empty for a search over all of them).
+    ChatRead { count: usize, name: String },
+    /// A message or a reaction sent to it, or put up for the user's yes, by its name.
+    ChatSent { name: String },
+    ChatAsked { name: String },
     Refused,
 }
 
@@ -428,7 +436,11 @@ impl Core {
             };
             // `page_shots` is told of only while some project compares its pages.
             let pages = inner.settings.projects.values().any(|project| project.capture.as_ref().is_some_and(|capture| capture.on));
-            let tools = TOOLS.iter().filter(|tool| inner.settings.radio.allows(tool.name) && (pages || tool.name != "page_shots")).map(|tool| tool.name.to_string()).collect();
+            // Google Chat's of only while it is on with someone signed in.
+            let gchat = &inner.settings.integrations.gchat;
+            let chats = gchat.on && gchat.account.is_some();
+            let offered = |name: &str| (pages || name != "page_shots") && (chats || !name.starts_with("gchat_"));
+            let tools = TOOLS.iter().filter(|tool| inner.settings.radio.allows(tool.name) && offered(tool.name)).map(|tool| tool.name.to_string()).collect();
             Endpoint { v: mcp::ENDPOINT_VERSION, port: listening.port, key: listening.key.clone(), answer: listening.answer.clone(), tools }
         };
 
