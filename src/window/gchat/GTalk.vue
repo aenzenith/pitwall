@@ -261,7 +261,7 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
     <div v-if="side.stand === 'offline'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="wifi-off" :size="14" /><span>{{ t("gchat.talk.offline") }}</span></div>
     <div v-else-if="side.stand === 'expired'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="lock" :size="14" /><span>{{ t("gchat.talk.expired") }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="signIn">{{ t("gchat.signInAgain") }}</button></div>
     <div v-if="row?.offRecord" class="strip soft"><Icon name="clock" :size="13" /><span>{{ t("gchat.talk.offRecord") }}</span></div>
-    <div ref="list" class="ml" role="log" :aria-label="row?.title" @scroll.passive="onScroll" @wheel.passive="settled" @pointerdown="settled" @keydown="settled">
+    <div ref="list" class="ml" data-shots role="log" :aria-label="row?.title" @scroll.passive="onScroll" @wheel.passive="settled" @pointerdown="settled" @keydown="settled">
       <div ref="inner" class="mi">
         <p v-if="state?.older" class="mid"><Spinner :size="13" /></p>
         <p v-else-if="state?.talk?.end && lines.length" class="mid">{{ t("gchat.talk.begin") }}</p>

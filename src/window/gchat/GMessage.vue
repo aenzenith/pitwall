@@ -11,6 +11,7 @@ import { clock } from "../../lib/day";
 import { agentKey } from "../../lib/format";
 import { menuOf, react, type PaneActs } from "../../lib/gchat/acts";
 import { lately } from "../../lib/gchat/emoji";
+import { showLarge } from "../../lib/gchat/light";
 import { customPicture, nameOf, namingOf, personOf, problemOf, problemText, say, sheet } from "../../lib/gchat/store";
 import { messageHtml, plainWords } from "../../lib/gchat/text";
 import { t } from "../../lib/i18n";
@@ -143,9 +144,9 @@ function pick(emoji: string): void {
   picking.value = false;
   react(props.msg, emoji);
 }
-function zoom(key: string, name: string): void {
-  const src = pictures.value[key];
-  if (src) sheet.value = { kind: "picture", src, name };
+function zoom(event: MouseEvent): void {
+  const small = (event.currentTarget as HTMLElement).querySelector("img");
+  if (small) showLarge(small);
 }
 const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgent", props.msg.agent)) : ""));
 </script>
@@ -172,13 +173,13 @@ const agentLine = computed(() => (props.msg.agent ? t(agentKey("gchat.msg.byAgen
         <!-- eslint-disable-next-line vue/no-v-html -- cleaned with DOMPurify (lib/gchat/text) -->
         <div v-if="html" class="mt" @click="onClick" v-html="html"></div>
         <div v-if="shots.length || links.some((link) => link.kind === 'gif')" class="shots">
-          <button v-for="file in shots" :key="file.at" type="button" class="shot" data-h="card" data-press data-cut="6" :title="file.name" :aria-label="file.name" @click="pictures[`f${file.at}`] === null ? save(file.at) : zoom(`f${file.at}`, file.name)">
-            <img v-if="pictures[`f${file.at}`]" :src="pictures[`f${file.at}`] ?? ''" :alt="file.name" draggable="false" />
+          <button v-for="file in shots" :key="file.at" type="button" class="shot" data-h="card" data-press data-cut="6" :title="file.name" :aria-label="file.name" @click="pictures[`f${file.at}`] === null ? save(file.at) : zoom($event)">
+            <img v-if="pictures[`f${file.at}`]" :src="pictures[`f${file.at}`] ?? ''" :alt="file.name" data-shot draggable="false" />
             <span v-else class="wait"><Spinner v-if="pictures[`f${file.at}`] === ''" :size="14" /><template v-else><Icon name="image" :size="14" />{{ file.name }}</template></span>
           </button>
           <template v-for="link in links" :key="`g${link.at}`">
-            <button v-if="link.kind === 'gif'" type="button" class="shot" data-h="card" data-press data-cut="6" aria-label="GIF" @click="pictures[`g${link.at}`] ? zoom(`g${link.at}`, 'GIF') : openLink(link)">
-              <img v-if="pictures[`g${link.at}`]" :src="pictures[`g${link.at}`] ?? ''" alt="GIF" draggable="false" /><span v-else class="wait"><Spinner v-if="pictures[`g${link.at}`] === ''" :size="14" /><template v-else>GIF</template></span>
+            <button v-if="link.kind === 'gif'" type="button" class="shot" data-h="card" data-press data-cut="6" aria-label="GIF" @click="pictures[`g${link.at}`] ? zoom($event) : openLink(link)">
+              <img v-if="pictures[`g${link.at}`]" :src="pictures[`g${link.at}`] ?? ''" alt="GIF" data-shot draggable="false" /><span v-else class="wait"><Spinner v-if="pictures[`g${link.at}`] === ''" :size="14" /><template v-else>GIF</template></span>
             </button>
           </template>
         </div>

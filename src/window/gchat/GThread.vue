@@ -97,7 +97,7 @@ function jump(name: string): void {
       <button type="button" class="ib" data-h="btn" data-quiet :title="t('common.close')" :aria-label="t('common.close')" @click="emit('close')"><Icon name="close" :size="13" /></button>
     </header>
     <i class="hr" data-h="rule" data-k="1.25" aria-hidden="true"></i>
-    <div ref="list" class="sl" role="log"><div class="in">
+    <div ref="list" class="sl" data-shots role="log"><div class="in">
       <p v-if="problem" class="mid">{{ problemText(problem) }}</p>
       <p v-else-if="!msgs" class="mid"><Spinner :size="14" /></p>
       <template v-for="(msg, at) in msgs ?? []" :key="msg.name">

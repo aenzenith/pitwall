@@ -434,6 +434,5 @@ export type Sheet =
   | { kind: "forward"; msg: GChatMsg }
   | { kind: "confirm"; title: string; text: string; yes: string; danger?: boolean; run: () => Promise<unknown> }
   | { kind: "name"; title: string; label: string; value: string; yes: string; run: (value: string) => Promise<unknown> }
-  | { kind: "picture"; src: string; name: string }
   | { kind: "emojis" };
 export const sheet = shallowRef<Sheet | null>(null);

@@ -142,7 +142,7 @@ const cont = (msgs: GChatMsg[], at: number): boolean => props.which === "home" &
 </script>
 
 <template>
-  <section class="fd" data-h="sheet" data-bend="right" data-cut="12 12 4 4" data-grid="0 0 0 0">
+  <section class="fd" data-shots data-h="sheet" data-bend="right" data-cut="12 12 4 4" data-grid="0 0 0 0">
     <header class="fh">
       <template v-if="which === 'home'">
         <b>{{ t("gchat.home.title") }}</b><small v-if="total">{{ t("gchat.home.sum", { count: total }) }}</small><span class="g"></span>

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// What Google Chat puts over the whole of Pitwall's window, mounted once: its dialogs, the word at
-// the foot after something was done, and an agent's message that waits for a yes while the chat it
-// is for isn't on screen: a dialog of its own, one ask at a time.
+// What Google Chat puts over the whole of Pitwall's window, mounted once: its dialogs, a
+// picture shown large, the word at the foot after something was done, and an agent's message that
+// waits for a yes while the chat it is for isn't on screen: a dialog of its own, one ask at a time.
 import { computed, ref, watch } from "vue";
 
+import { light } from "../../lib/gchat/light";
 import { asks, problemOf, problemText, said, say, sheet, talksSeen } from "../../lib/gchat/store";
 import { t } from "../../lib/i18n";
+import ImageLightbox from "../board/ImageLightbox.vue";
 import MailAsk, { type AskButton } from "../mail/MailAsk.vue";
 import GAskDialog from "./GAskDialog.vue";
 import GNew from "./GNew.vue";
@@ -33,6 +35,7 @@ watch(sheet, () => (serial.value += 1));
   <GNew v-if="sheet?.kind === 'new'" :key="serial" :tab="sheet.tab" @close="sheet = null" />
   <MailAsk v-else-if="sheet?.kind === 'confirm'" :key="`c${serial}`" :title="sheet.title" :text="sheet.text" :buttons="buttons" safe="no" @answer="answered" />
   <GSheet v-else-if="sheet" :key="`s${serial}`" :sheet="sheet" @close="sheet = null" />
+  <ImageLightbox v-if="light" :images="light.shots" :start="light.start" :thumb="light.thumb" @close="light = null" />
 
   <GAskDialog v-if="away.length" :ask="away[0]" :more="away.length - 1" />
 

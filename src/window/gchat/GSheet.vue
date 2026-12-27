@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// The small dialogs of Google Chat: a name asked for, a message as a card, one forwarded, a picture
-// large, the company's emojis. Which one it is comes as `sheet`.
+// The small dialogs of Google Chat: a name asked for, a message as a card, one forwarded, the
+// company's emojis. Which one it is comes as `sheet`.
 import { computed, onMounted, ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
@@ -147,7 +147,7 @@ async function dropEmoji(name: string): Promise<void> {
   if (await tried(() => api.gchatEmojiRemove(name))) await loadCustoms(true);
 }
 
-const heading = computed(() => (props.sheet.kind === "name" ? props.sheet.title : props.sheet.kind === "card" ? t("gchat.card.title") : props.sheet.kind === "forward" ? t("gchat.forward.title") : props.sheet.kind === "emojis" ? t("gchat.emojis.title") : props.sheet.name));
+const heading = computed(() => (props.sheet.kind === "name" ? props.sheet.title : props.sheet.kind === "card" ? t("gchat.card.title") : props.sheet.kind === "forward" ? t("gchat.forward.title") : t("gchat.emojis.title")));
 
 onMounted(async () => {
   const sheet = props.sheet;
@@ -170,7 +170,7 @@ onMounted(async () => {
     data-h="pane"
     data-hroot="dialog"
     data-modal
-    :data-z="sheet.kind === 'picture' ? 88 : 86"
+    data-z="86"
     :class="['dlg', sheet.kind]"
     :aria-label="heading"
     @close="emit('close')"
@@ -178,47 +178,41 @@ onMounted(async () => {
     @pointerdown="backdrop.down"
     @click="!busy && backdrop.click($event)"
   >
-    <template v-if="sheet.kind === 'picture'">
-      <div class="ph"><span>{{ sheet.name }}</span><button type="button" class="ib" data-h="btn" data-quiet :title="t('common.close')" :aria-label="t('common.close')" @click="dialog?.close()"><Icon name="close" :size="14" /></button></div>
-      <img class="pic" :src="sheet.src" :alt="sheet.name" draggable="false" />
+    <h2>{{ heading }}</h2>
+    <template v-if="sheet.kind === 'name'">
+      <label class="fd"><span>{{ sheet.label }}</span><input ref="first" v-model="value" data-h="field" type="text" maxlength="128" @keydown.enter="!composing($event) && saveName()" /></label>
     </template>
+
+    <template v-else-if="sheet.kind === 'card'">
+      <div class="fd"><span>{{ t("gchat.card.project") }}</span><KitSelect :options="projects" :value="path" :label="t('gchat.card.project')" :search="t('gchat.info.findProject')" @pick="path = $event" /></div>
+      <label class="fd"><span>{{ t("gchat.card.name") }}</span><input ref="first" v-model="title" data-h="field" type="text" maxlength="200" /></label>
+      <label class="fd"><span>{{ t("gchat.card.note") }}</span><textarea v-model="note" data-h="field" rows="7"></textarea></label>
+      <label v-if="shots.length" class="ck"><input v-model="withShots" type="checkbox" data-h="check" /><span>{{ t("gchat.card.pictures", { count: shots.length }) }}</span></label>
+    </template>
+
+    <template v-else-if="sheet.kind === 'forward'">
+      <div class="qt" data-h="row" data-state="off" data-tick="2"><b>{{ nameOf(sheet.msg.user) }}</b><span>{{ lineOf(sheet.msg) }}</span></div>
+      <label class="es" data-h="field"><Icon name="search" :size="13" /><input ref="first" v-model="query" type="text" spellcheck="false" :placeholder="t('gchat.search.findChat')" :aria-label="t('gchat.search.findChat')" @keydown.enter.prevent="to = chats[0]?.space ?? to" /></label>
+      <div data-h="list" class="ls"><button v-for="row in chats" :key="row.space" type="button" class="r" data-h="row" :data-on="to === row.space ? '1' : undefined" :aria-pressed="to === row.space" @click="to = row.space"><GAva :row="row" :size="22" /><span>{{ row.title }}</span><Icon v-if="to === row.space" name="check" :size="13" /></button></div>
+      <textarea v-model="words" data-h="field" rows="2" :placeholder="t('gchat.forward.words')" :aria-label="t('gchat.forward.words')"></textarea>
+    </template>
+
     <template v-else>
-      <h2>{{ heading }}</h2>
-      <template v-if="sheet.kind === 'name'">
-        <label class="fd"><span>{{ sheet.label }}</span><input ref="first" v-model="value" data-h="field" type="text" maxlength="128" @keydown.enter="!composing($event) && saveName()" /></label>
-      </template>
-
-      <template v-else-if="sheet.kind === 'card'">
-        <div class="fd"><span>{{ t("gchat.card.project") }}</span><KitSelect :options="projects" :value="path" :label="t('gchat.card.project')" :search="t('gchat.info.findProject')" @pick="path = $event" /></div>
-        <label class="fd"><span>{{ t("gchat.card.name") }}</span><input ref="first" v-model="title" data-h="field" type="text" maxlength="200" /></label>
-        <label class="fd"><span>{{ t("gchat.card.note") }}</span><textarea v-model="note" data-h="field" rows="7"></textarea></label>
-        <label v-if="shots.length" class="ck"><input v-model="withShots" type="checkbox" data-h="check" /><span>{{ t("gchat.card.pictures", { count: shots.length }) }}</span></label>
-      </template>
-
-      <template v-else-if="sheet.kind === 'forward'">
-        <div class="qt" data-h="row" data-state="off" data-tick="2"><b>{{ nameOf(sheet.msg.user) }}</b><span>{{ lineOf(sheet.msg) }}</span></div>
-        <label class="es" data-h="field"><Icon name="search" :size="13" /><input ref="first" v-model="query" type="text" spellcheck="false" :placeholder="t('gchat.search.findChat')" :aria-label="t('gchat.search.findChat')" @keydown.enter.prevent="to = chats[0]?.space ?? to" /></label>
-        <div data-h="list" class="ls"><button v-for="row in chats" :key="row.space" type="button" class="r" data-h="row" :data-on="to === row.space ? '1' : undefined" :aria-pressed="to === row.space" @click="to = row.space"><GAva :row="row" :size="22" /><span>{{ row.title }}</span><Icon v-if="to === row.space" name="check" :size="13" /></button></div>
-        <textarea v-model="words" data-h="field" rows="2" :placeholder="t('gchat.forward.words')" :aria-label="t('gchat.forward.words')"></textarea>
-      </template>
-
-      <template v-else>
-        <p class="hint">{{ t("gchat.emojis.hint") }}</p>
-        <div data-h="list" class="ls em"><div v-for="each in customs" :key="each.name" class="r" data-h="row"><img v-if="each.picture" :src="each.picture" alt="" /><Icon v-else name="smile" :size="16" /><span class="mono">{{ each.title }}</span><button type="button" class="ab s" data-h="btn" :data-quiet="sure === each.name ? undefined : ''" :data-tone="sure === each.name ? 'bad' : undefined" data-cut="3" @click="dropEmoji(each.name)">{{ t(sure === each.name ? "gchat.emojis.sure" : "gchat.emojis.remove") }}</button></div><p v-if="!customs.length" class="hint c">{{ t("gchat.emojis.none") }}</p></div>
-        <div class="add"><button type="button" class="ab" data-h="btn" data-cut="4" @click="pickEmoji"><img v-if="heldPicture" :src="heldPicture" alt="" /><Icon v-else name="image" :size="14" />{{ t("gchat.emojis.pick") }}</button><input ref="first" v-model="emojiName" data-h="field" type="text" spellcheck="false" maxlength="64" :placeholder="t('gchat.emojis.name')" :aria-label="t('gchat.emojis.name')" @keydown.enter="!composing($event) && addEmoji()" /><button type="button" class="ab" data-h="btn" data-primary data-cut="4" :disabled="!held || !emojiName.trim() || busy" @click="addEmoji"><Spinner v-if="busy" :size="11" />{{ t("gchat.emojis.add") }}</button></div>
-      </template>
-
-      <p v-if="problem" class="bad" role="alert">{{ problem }}</p>
-      <div class="ft">
-        <button type="button" class="ab" data-h="btn" data-cut="5" :disabled="busy" @click="dialog?.close()">{{ t(sheet.kind === "emojis" ? "common.close" : "common.cancel") }}</button>
-        <button v-if="sheet.kind === 'name'" type="button" class="ab" data-h="btn" data-primary data-cut="5" :disabled="busy || !value.trim()" @click="saveName"><Spinner v-if="busy" :size="11" />{{ sheet.yes }}</button>
-        <template v-else-if="sheet.kind === 'card'">
-          <button type="button" class="ab" data-h="btn" :data-primary="sheet.give ? undefined : ''" data-cut="5" :disabled="busy || !path || !title.trim()" @click="makeCard(false)"><Spinner v-if="busy && !sheet.give" :size="11" />{{ t("gchat.card.make") }}</button>
-          <button v-if="canGive" type="button" class="ab" data-h="btn" :data-primary="sheet.give ? '' : undefined" data-cut="5" :disabled="busy || !path || !title.trim()" @click="makeCard(true)"><AgentMark :agent="agent" :size="12" />{{ t(agentKey("gchat.card.give", agent)) }}</button>
-        </template>
-        <button v-else-if="sheet.kind === 'forward'" type="button" class="ab" data-h="btn" data-primary data-cut="5" :disabled="busy || !to" @click="forward"><Icon name="send" :size="12" />{{ t("gchat.forward.send") }}</button>
-      </div>
+      <p class="hint">{{ t("gchat.emojis.hint") }}</p>
+      <div data-h="list" class="ls em"><div v-for="each in customs" :key="each.name" class="r" data-h="row"><img v-if="each.picture" :src="each.picture" alt="" /><Icon v-else name="smile" :size="16" /><span class="mono">{{ each.title }}</span><button type="button" class="ab s" data-h="btn" :data-quiet="sure === each.name ? undefined : ''" :data-tone="sure === each.name ? 'bad' : undefined" data-cut="3" @click="dropEmoji(each.name)">{{ t(sure === each.name ? "gchat.emojis.sure" : "gchat.emojis.remove") }}</button></div><p v-if="!customs.length" class="hint c">{{ t("gchat.emojis.none") }}</p></div>
+      <div class="add"><button type="button" class="ab" data-h="btn" data-cut="4" @click="pickEmoji"><img v-if="heldPicture" :src="heldPicture" alt="" /><Icon v-else name="image" :size="14" />{{ t("gchat.emojis.pick") }}</button><input ref="first" v-model="emojiName" data-h="field" type="text" spellcheck="false" maxlength="64" :placeholder="t('gchat.emojis.name')" :aria-label="t('gchat.emojis.name')" @keydown.enter="!composing($event) && addEmoji()" /><button type="button" class="ab" data-h="btn" data-primary data-cut="4" :disabled="!held || !emojiName.trim() || busy" @click="addEmoji"><Spinner v-if="busy" :size="11" />{{ t("gchat.emojis.add") }}</button></div>
     </template>
+
+    <p v-if="problem" class="bad" role="alert">{{ problem }}</p>
+    <div class="ft">
+      <button type="button" class="ab" data-h="btn" data-cut="5" :disabled="busy" @click="dialog?.close()">{{ t(sheet.kind === "emojis" ? "common.close" : "common.cancel") }}</button>
+      <button v-if="sheet.kind === 'name'" type="button" class="ab" data-h="btn" data-primary data-cut="5" :disabled="busy || !value.trim()" @click="saveName"><Spinner v-if="busy" :size="11" />{{ sheet.yes }}</button>
+      <template v-else-if="sheet.kind === 'card'">
+        <button type="button" class="ab" data-h="btn" :data-primary="sheet.give ? undefined : ''" data-cut="5" :disabled="busy || !path || !title.trim()" @click="makeCard(false)"><Spinner v-if="busy && !sheet.give" :size="11" />{{ t("gchat.card.make") }}</button>
+        <button v-if="canGive" type="button" class="ab" data-h="btn" :data-primary="sheet.give ? '' : undefined" data-cut="5" :disabled="busy || !path || !title.trim()" @click="makeCard(true)"><AgentMark :agent="agent" :size="12" />{{ t(agentKey("gchat.card.give", agent)) }}</button>
+      </template>
+      <button v-else-if="sheet.kind === 'forward'" type="button" class="ab" data-h="btn" data-primary data-cut="5" :disabled="busy || !to" @click="forward"><Icon name="send" :size="12" />{{ t("gchat.forward.send") }}</button>
+    </div>
   </dialog>
 </template>
 
@@ -241,12 +235,6 @@ onMounted(async () => {
 }
 .dlg.name {
   width: 380px;
-}
-.dlg.picture {
-  width: auto;
-  max-width: calc(100vw - 48px);
-  gap: 8px;
-  padding: 8px 12px 12px;
 }
 h2 {
   margin: 0;
@@ -389,32 +377,5 @@ textarea {
   padding: 0 9px;
   font-size: 11.5px;
   color: var(--text-subtle);
-}
-.ph {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-left: 4px;
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.ph span {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ib {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  color: var(--text-muted);
-}
-.pic {
-  max-width: calc(100vw - 72px);
-  max-height: calc(100vh - 110px);
-  object-fit: contain;
 }
 </style>
