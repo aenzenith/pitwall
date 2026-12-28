@@ -380,6 +380,14 @@ pub struct PickedView {
     pub size: usize,
 }
 
+/// What came of a pick (`mail_attach_take`): the files held, and the names of those left out.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachTaken {
+    pub taken: Vec<PickedView>,
+    pub left: Vec<String>,
+}
+
 /// A work connection (the page's reads and moves), opened on demand and closed when unused.
 #[derive(Default)]
 struct Work {

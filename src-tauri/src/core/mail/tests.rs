@@ -379,6 +379,61 @@ fn a_forwards_files_outlive_the_mail_they_came_from() {
     assert_eq!((names(&core), locked(&core.mail.picked).len()), (None, 0));
 }
 
+/// A file taken off a message, or left with a saved draft, is out of memory at once: the 25 MB are
+/// every open message's together. One a waiting message still names stays.
+#[test]
+fn a_file_let_go_leaves_its_room_and_a_waiting_messages_stays() {
+    let tmp = tempfile::tempdir().unwrap();
+    let core = posting(tmp.path(), StandIn::free());
+    let big = tmp.path().join("büyük.bin");
+    std::fs::write(&big, vec![0u8; read::PICKED_MOST - 10]).unwrap();
+    let small = tmp.path().join("küçük.txt");
+    std::fs::write(&small, [0u8; 20]).unwrap();
+
+    let first = core.mail_attach_take(vec![big.clone(), small.clone()]);
+    assert_eq!((first.taken.len(), first.left), (1, vec!["küçük.txt".to_string()]), "what doesn't fit is named");
+    core.mail_attach_drop(&[first.taken[0].token.clone()]);
+    let second = core.mail_attach_take(vec![small]);
+    assert_eq!((second.taken.len(), second.left.len()), (1, 0));
+
+    let token = second.taken[0].token.clone();
+    core.mail_send(MailDraft { attachments: vec![DraftFile { token: token.clone(), name: "küçük.txt".into(), size: 20 }], ..draft("n-file") }).unwrap();
+    core.mail_attach_drop(std::slice::from_ref(&token));
+    assert!(locked(&core.mail.picked).contains_key(&token));
+}
+
+/// The account's own name is the user's label for it ("İş") and never goes out: From holds the
+/// sender's name they gave, or the address alone.
+#[test]
+fn the_accounts_label_never_goes_out() {
+    let from = |account: &MailAccount| {
+        let sent = engine::compose::build(&outbox::to_send(account, &draft("n"), Vec::new(), None, Vec::new()), false).unwrap();
+        let text = String::from_utf8(sent.bytes).unwrap();
+        text.lines().find(|line| line.starts_with("From:")).unwrap().trim().to_string()
+    };
+    let kept = account();
+    assert_eq!(from(&kept), format!("From: {ADDRESS}"));
+    assert_eq!(from(&MailAccount { sender: "Alex Doe".into(), ..kept }), format!("From: \"Alex Doe\" <{ADDRESS}>"));
+
+    // Settings written before the field: nothing goes but the address.
+    let old: MailAccount = serde_json::from_str(r#"{"id":"a","name":"İş","address":"a@example.org"}"#).unwrap();
+    assert_eq!(old.sender, "");
+}
+
+/// An account removed while a message of it waits: into the Drafts first, and one that can't be
+/// put there keeps the account.
+#[test]
+fn a_removed_accounts_waiting_message_is_never_lost() {
+    let tmp = tempfile::tempdir().unwrap();
+    let post = Arc::new(StandIn { refuse_park: Some(Problem::Offline), ..StandIn::default() });
+    let core = posting(tmp.path(), Arc::clone(&post));
+    core.mail_send(draft("n-gone")).unwrap();
+
+    assert_eq!(core.mail_account_remove(ACCOUNT).err(), Some(Problem::Offline));
+    assert!(core.mail_account(ACCOUNT).is_some());
+    assert_eq!(core.mail_send_undo("n-gone").unwrap().nonce, "n-gone");
+}
+
 /// A send that failed where the server may have taken it goes again, by the user's word, as the
 /// same message (one Message-ID, which the recipient's mail joins), and the message built for the
 /// wire carries it. A Message-ID already sent is never given to another message.

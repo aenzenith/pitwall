@@ -114,6 +114,7 @@ const LINES: Record<SignalKind, Key | AgentKey> = {
   "review-asked": "missed.reviewAsked",
   "pr-done": "missed.prDone",
   "mail-new": "missed.mailNew",
+  "mail-failed": "missed.mailFailed",
   "chat-message": "missed.chatMessage",
   "chat-asked": "missed.chatAsked",
   "task-comment": "missed.taskComment",
@@ -147,7 +148,7 @@ export function missedLine(entry: Missed): string {
  * is the Turlar page's, a mail bound to no project Posta's). */
 export function missedName(entry: Missed): string {
   if (entry.name) return entry.name;
-  if (entry.kind === "mail-new") return t("mail.nav");
+  if (entry.kind === "mail-new" || entry.kind === "mail-failed") return t("mail.nav");
   if (entry.kind === "chat-message" || entry.kind === "chat-asked") return t("gchat.nav");
   if (entry.kind === "night-done") return t("night.title");
   return t(entry.kind.startsWith("lap-") ? "laps.nav" : "fuel.nav");
@@ -156,6 +157,6 @@ export function missedName(entry: Missed): string {
 /** What a missed line's dot says: Claude's, something that broke, something that waits, or a thing done. */
 export function missedTone(kind: SignalKind): "claude" | "crash" | "warn" | "run" {
   if (kind.startsWith("claude-") || kind === "card-review" || kind === "canvas-ready" || kind === "chat-asked") return "claude";
-  if (kind === "server-crashed" || kind === "command-failed" || kind === "lap-failed") return "crash";
+  if (kind === "server-crashed" || kind === "command-failed" || kind === "lap-failed" || kind === "mail-failed") return "crash";
   return kind === "command-done" || kind === "lap-done" || kind === "night-done" ? "run" : "warn";
 }

@@ -5586,6 +5586,10 @@
   "core.mail.oauth.title": "サインインしました",
   "core.mail.oauth.body": "このタブを閉じて Pitwall に戻れます。",
   "core.mail.posta": "メール",
+  "core.mail.failed": "メールを送信できませんでした",
+  "core.mail.failedBody": "宛先: {name}。「メール」ページに残っているので、そこから送り直せます。",
+  "core.mail.unsure": "メールが送信されていない可能性があります",
+  "core.mail.unsureBody": "宛先: {name}。送り直す前に「送信済み」を確認してください。",
   "core.tray.mail": "新着メール {count} 件",
   "mail.fresh": {
     "other": "新着メール {count} 件"
@@ -5620,6 +5624,7 @@
   "mail.settings.bonds": {
     "other": "会話の紐付け · {count}"
   },
+  "mail.settings.removeWaits": "{name} は削除されませんでした。送信待ちのメールを下書きに保存できなかったためです。メールのページに残っているので、送信するか削除してから、もう一度お試しください。",
   "mail.card.openMail": "メールを開く",
   "mail.card.mailGone": "このメールはもうアカウントにありません。",
   "mail.quit.title": {
@@ -5672,6 +5677,7 @@
   "mail.menu.card": "カードにする…",
   "mail.menu.accountSettings": "アカウント設定…",
   "mail.read.unflag": "フラグを外す",
+  "mail.read.back": "リストに戻る",
   "mail.allRead.menu": "すべて既読にする",
   "mail.allRead.button": "すべて既読",
   "mail.bulk.count": {
@@ -5731,6 +5737,10 @@
   },
   "mail.compose.hitCountIn": {
     "other": "{count} 件 · {name}"
+  },
+  "mail.compose.filesLeft": "添付ファイルは合計 25 MB までです。次のファイルは追加されませんでした: {names}",
+  "mail.failedCount": {
+    "other": "未送信のメール {count} 件"
   },
   "core.dialog.mailAttachmentsSaveAll": "添付ファイルの保存先フォルダを選択",
   "settings.assistant": "アシスタント",
@@ -6741,10 +6751,11 @@
   "popover.gchat": {
     "other": "新着チャット {count} 件"
   },
-  "missed.chatMessage": "新着チャットメッセージ",
+  "missed.chatMessage": "新着チャットメッセージ: {name}",
   "missed.chatAsked": "Claude が {name} への送信の承認を待っている",
   "missed.chatAsked.codex": "Codex が {name} への送信の承認を待っている",
   "missed.chatAsked.antigravity": "Antigravity が {name} への送信の承認を待っている",
+  "missed.mailFailed": "メール未送信: {name}",
   "sound.event.chatMessage": "新着チャットメッセージ",
   "settings.assistant.reads.gchatHint": "プロジェクトに紐付けたチャットを読みます。チャットに書き込む前には、あなたに確認します。",
   "settings.assistant.reads.gchatOff": "Google Chat は 設定 › 連携 でオフになっているため、Delta は何も読みません。",

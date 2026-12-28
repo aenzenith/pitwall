@@ -879,8 +879,11 @@ export const api = {
   mailAttachmentsSaveAll: (id: string) => invoke<{ count: number } | null>("mail_attachments_save_all", { id }),
   mailContacts: (query: string) => invoke<MailContact[]>("mail_contacts", { query }),
   mailAgentDigest: (ids: string[]) => invoke<MailDigest>("mail_agent_digest", { ids }),
-  /** The system's open dialog: the files picked, held by the core until sent or discarded. */
-  mailAttachPick: () => invoke<{ token: string; name: string; size: number }[]>("mail_attach_pick"),
+  /** The system's open dialog: the files picked, held by the core until sent or let go, and the names
+   * of those that didn't fit. */
+  mailAttachPick: () => invoke<{ taken: { token: string; name: string; size: number }[]; left: string[] }>("mail_attach_pick"),
+  /** Files no composer holds any more. */
+  mailAttachDrop: (tokens: string[]) => invoke<void>("mail_attach_drop", { tokens }),
   /** Waits 10 seconds in the outbox before it goes. */
   mailSend: (draft: MailDraft) => invoke<MailOutbox>("mail_send", { draft }),
   mailSendNow: (nonce: string) => invoke<MailOutbox>("mail_send_now", { nonce }),
@@ -994,8 +997,9 @@ export const api = {
   /** After how many minutes one turn is told of. */
   notifyLongTurn: (minutes: number) => invoke("notify_long_turn", { minutes }),
   muteProject: (path: string, muted: boolean) => invoke("mute_project", { path, muted }),
-  /** Opens what a missed notification was about; its line goes. `agent`: whose line it is. */
-  missedOpen: (path: string, kind: SignalKind, agent: import("./types").Agent = "claude") => invoke("missed_open", { path, kind, agent }),
+  /** Opens what a missed notification was about; its line goes. `agent`: whose line it is;
+   * `detail`: which one, where a project has several of a kind (two chats, two canvases). */
+  missedOpen: (path: string, kind: SignalKind, agent: import("./types").Agent = "claude", detail: string | null = null) => invoke("missed_open", { path, kind, agent, detail }),
   missedClear: () => invoke("missed_clear"),
 
   /* The canvases (core/canvas.rs). The first two are the other windows'; the rest the canvases' own

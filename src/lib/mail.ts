@@ -10,7 +10,7 @@ import { computed, ref, watch } from "vue";
 
 import { pageAsked } from "./checkpoint";
 import { clock, dayName } from "./day";
-import { beside } from "./fileEdit";
+import { beside, type QuitStage } from "./fileEdit";
 import { language, t, type Key } from "./i18n";
 import { mailText } from "./mailHtml";
 import { api, snapshot } from "./store";
@@ -102,6 +102,12 @@ const sentFrom = new Map<string, Composer>();
 /** Composers set aside while another one was being written (a send that failed, one taken back, one
  * whose opening was cancelled): the page's foot offers each back. */
 export const failedBack = ref<Composer[]>([]);
+
+/** The mails that couldn't be sent and wait on the user (back in a composer, or still in the
+ * outbox): the sidebar's mark, since a send may fail with another page up. */
+export const mailFailed = computed(
+  () => new Set([...composers().flatMap((box) => (box?.problem ? [box.draft.nonce] : [])), ...outbox.value.flatMap((box) => (box.state === "failed" ? [box.nonce] : []))]).size,
+);
 
 /** When a sent mail's "Gönderildi" goes from the page's foot, by nonce. */
 export const sentShown = ref(new Map<string, number>());
@@ -250,7 +256,10 @@ export function quoteOf(body: MailBody): string {
 export function openReply(body: MailBody, all: boolean, quote: string, markdown = "", agent: Composer["agent"] = null): void {
   const item = body.item;
   const own = accountView(item.account)?.address ?? "";
-  const back = body.replyTo.length ? body.replyTo : [item.from];
+  const from = body.replyTo.length ? body.replyTo : [item.from];
+  // A mail of the account's own (Sent, a thread's own part) is answered to those it went to.
+  const sentTo = from.every((addr) => sameAddress(addr.address, own)) ? others(item.to, own) : [];
+  const back = sentTo.length ? sentTo : from;
   const to = others(all ? [...back, ...item.to] : back, own);
   const cc = all ? others(item.cc, own).filter((addr) => !to.some((each) => sameAddress(each.address, addr.address))) : [];
   show(
@@ -488,22 +497,42 @@ function tellHeld(): void {
   const tokens = [...composers(), ...sentFrom.values()].flatMap((box) => (box ? [...box.draft.attachments.map((file) => file.token), ...(box.draft.forward ? [box.draft.forward] : [])] : []));
   void api.mailAttachKeep(tokens).catch(() => undefined);
 }
+
+/** Files let go (taken off a composer, or their composer closed): the core's copies go at once, for
+ * the room every attachment shares, but for one that another composer or a mail on its way holds. */
+export function dropFiles(tokens: string[], from?: Composer): void {
+  const held = new Set([...composers(), ...sentFrom.values()].flatMap((box) => (box && box.key !== from?.key ? box.draft.attachments.map((file) => file.token) : [])));
+  const free = tokens.filter((token) => !held.has(token));
+  if (free.length) void api.mailAttachDrop(free).catch(() => undefined);
+}
 // At once when a forward's composer goes: its files take of the room every attachment shares.
 watch(() => composers().map((box) => box?.draft.forward ?? "").join("\n"), tellHeld);
+
+/** The words of the composers the user let go at a quit's first asking, by key: not asked about again
+ * past the flag, unless they changed since. */
+let letGo = new Map<number, string>();
+
+/** A composer whose words the quit would lose without the user having said so. */
+function atRisk(box: Composer | null): boolean {
+  return !!box && unkept(box) && letGo.get(box.key) !== wordsOf(box);
+}
 
 /** Before a quit or an update's restart: the outbox's mails that haven't gone are put into their
  * Drafts (one on its way is waited for by the core, and parked when it fails) and every composer
  * with words that are nowhere else is saved as a draft on its server, again while one changed or
  * came back meanwhile, without a word when it all worked. What couldn't be is asked about: "Quit
- * anyway" lets the waiting ones go unsent, Cancel keeps everything as it is. */
-async function settle(reason: "quit" | "update"): Promise<boolean> {
+ * anyway" lets the waiting ones go unsent, Cancel keeps everything as it is. Before the chequered
+ * flag (`first`) the outbox is left alone: a quit called off there still sends its mails. */
+async function settle(reason: "quit" | "update", stage: QuitStage = "all"): Promise<boolean> {
+  if (stage !== "last") letGo = new Map();
   // Why each one couldn't be kept, as the dialog says it.
   const problems: string[] = [];
   // The outbox first: parking stops its timers at once, so no waiting mail goes out while the
   // composers are saved.
   let left: string[] = [];
-  const waiting = outbox.value.filter((box) => box.state !== "sent").map((box) => box.nonce);
-  if (waiting.length) {
+  const waiting = stage === "first" ? [] : outbox.value.filter((box) => box.state !== "sent").map((box) => box.nonce);
+  if (!waiting.length) await Promise.allSettled([...backs.values()]);
+  else {
     try {
       // Only what couldn't go into the Drafts comes back; the rest is parked, its copy let go.
       const failed = await api.mailOutboxPark();
@@ -522,7 +551,7 @@ async function settle(reason: "quit" | "update"): Promise<boolean> {
   // came in meanwhile, is (a few rounds at most).
   const given = new Set<number>();
   for (let round = 0; round < 5; round += 1) {
-    const open = composers().filter((box): box is Composer => !!box && unkept(box) && !given.has(box.key));
+    const open = composers().filter((box): box is Composer => !!box && atRisk(box) && !given.has(box.key));
     if (!open.length) break;
     for (const box of open) {
       try {
@@ -535,13 +564,14 @@ async function settle(reason: "quit" | "update"): Promise<boolean> {
       given.add(box.key);
     }
   }
-  const lost = composers().filter((box) => unkept(box)).length;
+  const lost = composers().filter(atRisk).length;
   // A mail back in a composer is counted there, not twice.
   left = left.filter((nonce) => outbox.value.some((box) => box.nonce === nonce && box.state !== "sent"));
   const count = lost + left.length;
   if (!count) return true;
   const go = await new Promise<boolean>((resolve) => (quitAsk.value = { reason, count, problems, done: resolve }));
   quitAsk.value = null;
+  if (go) for (const box of composers()) if (box && unkept(box)) letGo.set(box.key, wordsOf(box));
   if (go && left.length) await api.mailOutboxDrop().catch(() => undefined);
   return go;
 }

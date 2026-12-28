@@ -31,7 +31,8 @@ vi.mock("./mailHtml", () => ({ mailText: vi.fn() }));
 vi.mock("./store", async () => ({ api, snapshot: (await import("vue")).ref(null) }));
 
 import { beside } from "./fileEdit";
-import { composed, composer, hasWords, keepDraft, mailView, outbox, quitAsk, unkept, type Composer } from "./mail";
+import { composed, composer, hasWords, keepDraft, mailView, openReply, outbox, quitAsk, unkept, type Composer } from "./mail";
+import type { MailBody } from "./types";
 
 function written(markdown: string, to = ""): Composer {
   const draft = { nonce: "n", account: "acc", to: [], cc: [], bcc: [], subject: "", markdown, attachments: [] };
@@ -121,6 +122,14 @@ describe("a quit", () => {
     expect(calls).toEqual(["park", "save"]);
   });
 
+  it("leaves the waiting mail to go until the chequered flag let the quit by", async () => {
+    outbox.value = [{ nonce: "w", account: "acc", subject: "", at: Date.now() + 1000, state: "waiting" }];
+    expect(await beside.settle!("quit", "first")).toBe(true);
+    expect(calls).toEqual([]);
+    expect(await beside.settle!("quit", "last")).toBe(true);
+    expect(calls).toEqual(["park"]);
+  });
+
   it("asks before it lets go of an address that isn't whole", async () => {
     composer.value = written("Hi", "alice@");
     const settling = beside.settle!("quit");
@@ -130,5 +139,33 @@ describe("a quit", () => {
     quitAsk.value!.done(false);
     expect(await settling).toBe(false);
     expect(composer.value?.typed.to).toBe("alice@");
+  });
+});
+
+describe("a reply", () => {
+  const me = { name: "Me", address: "me@acme.com" };
+  const bob = { name: "Bob", address: "bob@acme.com" };
+  const cem = { name: "Cem", address: "cem@acme.com" };
+  const mail = (from: typeof me, to: (typeof me)[], cc: (typeof me)[] = []) =>
+    ({ item: { id: "1", account: "acc", from, to, cc, subject: "Hi", date: 0 }, replyTo: [], attachments: [] }) as unknown as MailBody;
+  const answered = (body: MailBody, all: boolean) => {
+    composer.value = null;
+    openReply(body, all, "");
+    return [composer.value!.draft.to, composer.value!.draft.cc].map((line) => line.map((addr) => addr.address));
+  };
+  beforeEach(() => {
+    mailView.value = { accounts: [{ id: "acc", address: me.address }] } as typeof mailView.value;
+  });
+
+  it("to a mail of one's own goes to those it went to, never back to oneself", () => {
+    expect(answered(mail(me, [bob]), false)).toEqual([["bob@acme.com"], []]);
+    expect(answered(mail(me, [bob, me], [cem]), true)).toEqual([["bob@acme.com"], ["cem@acme.com"]]);
+    // Written to oneself: there is no one else.
+    expect(answered(mail(me, [me]), false)).toEqual([["me@acme.com"], []]);
+  });
+
+  it("to anyone else's goes to its sender", () => {
+    expect(answered(mail(bob, [me, cem]), false)).toEqual([["bob@acme.com"], []]);
+    expect(answered(mail(bob, [me, cem]), true)).toEqual([["bob@acme.com", "cem@acme.com"], []]);
   });
 });

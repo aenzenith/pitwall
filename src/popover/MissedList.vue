@@ -21,10 +21,11 @@ import type { Missed } from "../lib/types";
  */
 const emit = defineEmits<{ leave: [] }>();
 
-/** A line by its kind and project: the list holds one of each (the fuel alert one per agent). */
+/** A line by its kind, project and what it tells of: the list holds one of each (the fuel alert one
+ * per agent; a canvas, a lap, a card's task and who wrote in a chat one each: core/signals.rs, `miss`). */
 const id = (entry: Missed): string => {
   const told = entry.agent ? partOf(entry.agent).toldBy : null;
-  return `${entry.kind}:${entry.path}${told ? `:${told}` : ""}`;
+  return `${entry.kind}:${entry.path}${told ? `:${told}` : ""}:${entry.detail ?? ""}`;
 };
 
 /** The line the keyboard is on: the list's one Tab stop (the first line until the arrows move it). */
@@ -40,7 +41,7 @@ function dotTone(entry: Missed): string {
 }
 
 function open(entry: Missed): void {
-  void api.missedOpen(entry.path, entry.kind, entry.agent ?? "claude");
+  void api.missedOpen(entry.path, entry.kind, entry.agent ?? "claude", entry.detail);
 }
 
 /** ↑/↓ move between lines; ↵ and Space open one, and the keyboard goes on to the line after it

@@ -1347,6 +1347,8 @@ export type SignalKind =
   /** Posta's (core/mail): a new mail Settings › Integrations › Posta says to tell of; `detail` is
    * its sender's name. */
   | "mail-new"
+  /** A message of the user's that didn't go, or may not have; `detail` is its first recipient. */
+  | "mail-failed"
   | "task-comment"
   /** An agent put a canvas up (core/canvas.rs); `detail` is its title. */
   | "chat-message"

@@ -46,6 +46,10 @@ static CLEARED: Mutex<Option<Instant>> = Mutex::new(None);
 enum Waiting {
     /// One of Pitwall's own menus or buttons: on a yes the quit goes on to the chequered flag.
     Own,
+    /// The same quit past the flag, with nothing left to ask but the mail that still waits to go:
+    /// the page puts it into the Drafts, and Pitwall quits. A quit called off at the flag's dialog
+    /// leaves that mail to go.
+    Last,
     /// AppKit's `terminate:`, or Windows ending the session: on a yes Pitwall quits, as that quit
     /// always did.
     #[cfg_attr(target_os = "linux", allow(dead_code))]
@@ -87,8 +91,14 @@ pub fn holds<R: Runtime>(app: &AppHandle<R>) -> bool {
     ask(app, Waiting::Own)
 }
 
+/// Whether that quit, past the flag, waits for the page to put the mail still waiting away.
+pub fn holds_last<R: Runtime>(app: &AppHandle<R>) -> bool {
+    ask(app, Waiting::Last)
+}
+
 /// Asks the page, unless nothing is unsaved: whether the quit waits for its answer.
 fn ask<R: Runtime>(app: &AppHandle<R>, waiting: Waiting) -> bool {
+    let stage;
     let ask = {
         let mut current = lock(&WAITING);
         // A competing hand-over must hear a refusal, rather than wait on another quit's answer.
@@ -105,11 +115,16 @@ fn ask<R: Runtime>(app: &AppHandle<R>, waiting: Waiting) -> bool {
         if app.get_webview_window(MAIN).is_none() {
             return false;
         }
+        stage = match waiting {
+            Waiting::Own => "first",
+            Waiting::Last => "last",
+            Waiting::System | Waiting::HandOver(_) => "all",
+        };
         *current = Some(waiting);
         ASKED.fetch_add(1, Ordering::SeqCst) + 1
     };
     tray::show_main(app);
-    let _ = app.emit_to(MAIN, ASK, ());
+    let _ = app.emit_to(MAIN, ASK, stage);
 
     let app = app.clone();
     thread::spawn(move || {
@@ -159,7 +174,7 @@ fn go_on<R: Runtime>(app: &AppHandle<R>, waiting: Waiting) {
             *lock(&CLEARED) = Some(Instant::now());
             crate::flag::request_quit(app);
         }
-        Waiting::System => app.exit(0),
+        Waiting::Last | Waiting::System => app.exit(0),
         Waiting::HandOver(asked) => {
             // The listener alone commits the hand-over after the asker confirms it is waiting.
             let _ = asked.send(true);

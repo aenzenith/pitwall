@@ -87,6 +87,9 @@ pub enum SignalKind {
     /// sender's name (else address), `path` the project it is bound to (empty when none) and
     /// `name` that project's name, else "Posta". Its banner names the sender and the subject.
     MailNew,
+    /// A message the user sent didn't go, or may not have (`mail/outbox.rs`): `detail` is its first
+    /// recipient, `path` empty and `name` "Posta". Never to the phone.
+    MailFailed,
     /// A new message in Google Chat (`gchat/`) that its notify setting tells of; `detail` is who
     /// wrote, `path` the project its chat is bound to (empty when none) and `name` that project's
     /// name, else "Google Chat". Its banner names who and where. Never to the phone.
@@ -294,6 +297,8 @@ fn decide(settings: &Settings, signal: &Signal, quiet: bool, again: bool) -> Ver
         RunGreen | PrDone => (true, None),
         // Posta's notify setting decided it before it came (`mail/watch.rs`).
         MailNew => (true, Some(&sounds.mail_new)),
+        // The same setting's "off" holds it (`mail/outbox.rs`).
+        MailFailed => (true, None),
         // Google Chat's notify setting decided it before it came (`gchat/watch.rs`).
         ChatMessage => (true, Some(&sounds.chat_message)),
         // An agent stands still until the user answers.
@@ -365,7 +370,7 @@ fn banner(signal: &Signal, paused: bool) -> Option<Banner> {
         DepsWaiting => t!("core.signal.deps"),
         FuelHigh | CardReview | Update => return None,
         // Worded by the checkpoint itself (`signal_with`), and by Posta (`signal_mail`).
-        RunFailed | RunGreen | ReviewAsked | PrDone | MailNew | ChatMessage => return None,
+        RunFailed | RunGreen | ReviewAsked | PrDone | MailNew | MailFailed | ChatMessage => return None,
         ChatAsked => t!(&said("core.signal.chatAsked"), chat = detail),
         // Worded with its canvas's own id (`signal_canvas`), and its card's (`signal_task`).
         CanvasReady | TaskComment => return None,
@@ -388,13 +393,17 @@ pub fn plain_banner(id: &str) -> bool {
     id.starts_with(BANNER) || id.starts_with(AGENT_BANNER) || crate::fuel::alert_of(id).is_some_and(Agent::told_apart)
 }
 
+/// The kinds a project has a line of for each `detail`: a lap's job, a canvas, a task's card, who
+/// wrote in a chat, whom a mail that didn't go was for.
+fn lines_by_detail(kind: SignalKind) -> bool {
+    kind.is_laps() || matches!(kind, SignalKind::MailFailed | SignalKind::CanvasReady | SignalKind::TaskComment | SignalKind::ChatMessage)
+}
+
 /// Puts `entry` first on the list: one per project and kind (the fuel alert one per agent, a
 /// lap's one per job), of Claude's waiting turns one per project, the newest `MISSED_MAX` in all.
 fn miss(list: &mut Vec<Missed>, entry: Missed) {
     let same = |known: &Missed| {
-        known.kind == entry.kind
-            && (known.kind != SignalKind::FuelHigh || known.agent == entry.agent)
-            && (!(known.kind.is_laps() || matches!(known.kind, SignalKind::CanvasReady | SignalKind::TaskComment | SignalKind::ChatMessage)) || known.detail == entry.detail)
+        known.kind == entry.kind && (known.kind != SignalKind::FuelHigh || known.agent == entry.agent) && (!lines_by_detail(known.kind) || known.detail == entry.detail)
     };
     list.retain(|known| !(same_path(&known.path, &entry.path) && (same(known) || (known.kind.waits() && entry.kind.waits()))));
     list.insert(0, entry);
@@ -587,6 +596,13 @@ impl Core {
     pub(super) fn signal_mail(&self, signal: Signal, item: &str, title: String, body: String) {
         let id = format!("{BANNER}{}:{}{DETAIL}{item}", signal.kind.id(), signal.path);
         self.tell(vec![(Some(Banner { id, title, body }), signal)], true);
+    }
+
+    /// A message that didn't go (`mail/outbox.rs`): its banner's id the message's own (`nonce`),
+    /// its words never the subject or the text. Never to the phone.
+    pub(super) fn signal_mail_failed(&self, signal: Signal, nonce: &str, title: String, body: String) {
+        let id = format!("{BANNER}{}:{}{DETAIL}{nonce}", signal.kind.id(), signal.path);
+        self.tell(vec![(Some(Banner { id, title, body }), signal)], false);
     }
 
     /// A new Google Chat message (`gchat/watch.rs`): its banner's title who wrote and where, its
@@ -935,11 +951,12 @@ impl Core {
     /* ---------- what was missed, and what a click opens ---------- */
 
     /// A line of the list is opened: what a click on its banner would bring up, and the line goes.
-    /// `agent`: whose line it is (the fuel alert has one per agent).
-    pub fn missed_open(self: &Arc<Self>, path: &str, kind: SignalKind, agent: Agent) {
+    /// `agent`: whose line it is (the fuel alert has one per agent); `detail`: which one, of the
+    /// kinds that have a line for each (`lines_by_detail`).
+    pub fn missed_open(self: &Arc<Self>, path: &str, kind: SignalKind, agent: Agent, detail: Option<&str>) {
         let entry = {
             let mut inner = self.lock();
-            let at = inner.missed.iter().position(|entry| entry.kind == kind && entry.path == path && entry.agent == agent);
+            let at = inner.missed.iter().position(|entry| entry.kind == kind && entry.path == path && entry.agent == agent && (!lines_by_detail(kind) || entry.detail.as_deref() == detail));
             at.map(|at| inner.missed.remove(at))
         };
         let Some(entry) = entry else {
@@ -947,7 +964,7 @@ impl Core {
         };
         self.notify();
         // A mail's line names its sender, a chat's who wrote, which opens nothing: the page comes up.
-        let detail = entry.detail.as_deref().filter(|_| !matches!(entry.kind, SignalKind::MailNew | SignalKind::ChatMessage | SignalKind::TaskComment));
+        let detail = entry.detail.as_deref().filter(|_| !matches!(entry.kind, SignalKind::MailNew | SignalKind::MailFailed | SignalKind::ChatMessage | SignalKind::TaskComment));
         self.open_signal(entry.kind, &entry.path, detail, entry.agent);
     }
 
@@ -1008,6 +1025,8 @@ impl Core {
             RunFailed | RunGreen | ReviewAsked | PrDone => self.emit(CoreEvent::RevealCheckpoint(path.to_string())),
             // Its banner's detail is the mail's id.
             MailNew => self.emit(CoreEvent::RevealMail(detail.map(str::to_string))),
+            // The page, where the message waits in its composer again.
+            MailFailed => self.emit(CoreEvent::RevealMail(None)),
             // Its banner's detail is the chat's own name at Google.
             ChatMessage => self.emit(CoreEvent::RevealGChat(detail.map(str::to_string))),
             // The window, where its card stands over any page.
@@ -1028,7 +1047,8 @@ impl Core {
 mod tests {
     use super::*;
 
-    const KINDS: [SignalKind; 24] = [
+    const KINDS: [SignalKind; 25] = [
+        SignalKind::MailFailed,
         SignalKind::ChatMessage,
         SignalKind::ChatAsked,
         SignalKind::TaskComment,

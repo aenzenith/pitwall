@@ -379,7 +379,8 @@ impl Core {
     }
 
     /// "Geri al": the messages a move took, each found again by its Message-ID where it went, back
-    /// where they were. How many came back.
+    /// where they were. How many came back. One that failed can be tried again: a message that is
+    /// back already isn't found where it went any more, and stays as it is.
     pub fn mail_undo(&self, token: &str) -> Result<usize, Problem> {
         let undo = {
             let mut undos = locked(&self.mail.undos);
@@ -389,9 +390,18 @@ impl Core {
         if undo.at.elapsed() > UNDO_FOR {
             return Err(Problem::NotFound);
         }
+        let came = self.mail_undo_went(undo.went.clone());
+        if came.is_err() {
+            locked(&self.mail.undos).push_back(undo);
+        }
+        self.mail_recount();
+        came
+    }
+
+    fn mail_undo_went(&self, all: Vec<Went>) -> Result<usize, Problem> {
         let mut back = 0;
         let mut groups: Vec<(String, String, String, How, bool, Vec<String>)> = Vec::new();
-        for went in undo.went {
+        for went in all {
             match groups.iter_mut().find(|(account, from, to, how, ..)| *account == went.account && *from == went.from && *to == went.to && *how == went.how) {
                 Some(group) => group.5.push(went.message_id),
                 None => groups.push((went.account, went.from, went.to, went.how, went.to_all, vec![went.message_id])),
@@ -418,7 +428,6 @@ impl Core {
             }
             self.emit(CoreEvent::MailChanged(account.clone()));
         }
-        self.mail_recount();
         Ok(back)
     }
 

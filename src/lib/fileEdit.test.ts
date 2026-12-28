@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./store", () => ({ api: { filesUnsaved: async () => {}, explorerSave: vi.fn() }, snapshot: { value: null } }));
 vi.mock("./explorer", () => ({ closeFilesNow() {}, dropTab() {}, loadFolder: async () => {}, loadMarks: async () => {}, peekFiles: () => null, readFile: async () => {} }));
 
-import { bufferOf, openBuffer, syncBuffer } from "./fileEdit";
+import { asking, beside, bufferOf, openBuffer, settleForQuit, syncBuffer, type Buffer } from "./fileEdit";
 
 const read = (text: string, version: string) => ({ kind: "text" as const, text, size: text.length, lossy: false, version, stamp: version, bom: false });
 
@@ -21,5 +21,32 @@ describe("a file changed on disk", () => {
     const buffer = bufferOf("/p", name)!;
     expect(buffer.state.doc.toString()).toBe(held);
     expect(buffer.dirty).toBe(false);
+  });
+});
+
+// Past the chequered flag the mail is put into its Drafts while the editor stays open: what is
+// written meanwhile would go with the quit without a word.
+describe("a quit in two steps", () => {
+  const write = (buffer: Buffer, text: string) => {
+    buffer.state = buffer.state.update({ changes: { from: 0, insert: text } }).state;
+    buffer.dirty = true;
+  };
+
+  it("asks about what was written after the first, and only that", async () => {
+    const kept = openBuffer("/q", "kept", read("a\n", "1"));
+    const late = openBuffer("/q", "late", read("b\n", "1"));
+    write(kept, "x");
+    const first = settleForQuit("first");
+    await vi.waitFor(() => expect(asking.ask?.list).toEqual([kept]));
+    asking.ask!.done(true);
+    expect(await first).toBe(true);
+    expect(await settleForQuit("last")).toBe(true);
+
+    beside.settle = async () => (write(late, "y"), true);
+    const last = settleForQuit("last");
+    await vi.waitFor(() => expect(asking.ask?.list).toEqual([late]));
+    asking.ask!.done(false);
+    expect(await last).toBe(false);
+    beside.settle = null;
   });
 });

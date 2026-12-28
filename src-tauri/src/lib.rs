@@ -1165,6 +1165,7 @@ pub fn run() {
             commands::mail_send_now,
             commands::mail_send_undo,
             commands::mail_attach_keep,
+            commands::mail_attach_drop,
             commands::mail_outbox,
             commands::mail_outbox_park,
             commands::mail_outbox_drop,

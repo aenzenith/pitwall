@@ -1761,13 +1761,13 @@ pub fn mute_project(state: State<'_, AppState>, path: String, muted: bool) {
 /// A line of the popover's list of what was missed: what a click on its notification would
 /// bring up, and the line goes.
 #[tauri::command]
-pub fn missed_open(app: AppHandle, state: State<'_, AppState>, path: String, kind: crate::core::SignalKind, agent: Option<crate::agent::Agent>) {
+pub fn missed_open(app: AppHandle, state: State<'_, AppState>, path: String, kind: crate::core::SignalKind, agent: Option<crate::agent::Agent>, detail: Option<String>) {
     // Claude's come up where they run; the rest in Pitwall's window, which hides the popover.
     if kind.is_claudes() {
         step_aside(&app);
     }
     // Whose line it is; none from an older page is Claude's.
-    state.core.missed_open(&path, kind, agent.unwrap_or_default());
+    state.core.missed_open(&path, kind, agent.unwrap_or_default(), detail.as_deref());
 }
 
 #[tauri::command]
@@ -3465,12 +3465,12 @@ pub async fn mail_agent_digest(app: AppHandle, ids: Vec<String>) -> Result<crate
 
 /// Files picked in the system's dialog to go with a message, held in memory (25 MB at most).
 #[tauri::command]
-pub async fn mail_attach_pick(app: AppHandle) -> Result<Vec<crate::core::PickedView>, Problem> {
+pub async fn mail_attach_pick(app: AppHandle) -> Result<crate::core::AttachTaken, Problem> {
     let dialogs = app.clone();
     mail_off_thread(app, move |core| {
         let picked = dialogs.dialog().file().set_title(t!("core.dialog.mailAttach")).blocking_pick_files().unwrap_or_default();
         let files: Vec<std::path::PathBuf> = picked.into_iter().filter_map(|file| file.into_path().ok()).collect();
-        core.mail_attach_take(files)
+        Ok(core.mail_attach_take(files))
     })
     .await
 }
@@ -3496,6 +3496,12 @@ pub fn mail_send_now(state: State<'_, AppState>, nonce: String) -> Result<crate:
 #[tauri::command]
 pub fn mail_attach_keep(state: State<'_, AppState>, tokens: Vec<String>) {
     state.core.mail_attach_keep(&tokens);
+}
+
+/// Files taken off a message, or of a composer closed with its draft saved: let go at once.
+#[tauri::command]
+pub fn mail_attach_drop(state: State<'_, AppState>, tokens: Vec<String>) {
+    state.core.mail_attach_drop(&tokens);
 }
 
 /// "Geri al": back to the composer, while it hasn't begun to go.

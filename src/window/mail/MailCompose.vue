@@ -19,16 +19,19 @@ import {
   LINES,
   closeComposer,
   composer,
+  dropFiles,
   fileSize,
   keepDraft,
   longWhen,
   mailView,
+  parseAddrs,
   problemText,
   replaced,
   replacing,
   sendMail,
   takeLine,
   unkept,
+  validAddr,
   type Composer,
   type Line,
 } from "../../lib/mail";
@@ -93,14 +96,19 @@ function lineKey(line: Line, event: KeyboardEvent): void {
   if (hits.value.length && hitsLine.value === line) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      hitAt.value = Math.max(0, Math.min(hits.value.length - 1, hitAt.value + (event.key === "ArrowDown" ? 1 : -1)));
+      hitAt.value = hitOn.value < 0 ? 0 : Math.max(0, Math.min(hits.value.length - 1, hitAt.value + (event.key === "ArrowDown" ? 1 : -1)));
+      walked.value = true;
       return;
     }
     if (event.key === "Enter" || (event.key === "Tab" && !event.shiftKey)) {
-      event.preventDefault();
-      const hit = hits.value[hitAt.value];
-      if (hit) takeHit(line, hit);
-      return;
+      const hit = hits.value[hitOn.value];
+      if (hit) {
+        event.preventDefault();
+        takeHit(line, hit);
+        return;
+      }
+      // Nothing picked: what was typed is the address, taken below.
+      hits.value = [];
     }
     if (event.key === "Escape") {
       event.preventDefault();
@@ -125,6 +133,17 @@ function lineKey(line: Line, event: KeyboardEvent): void {
 const hits = ref<MailContact[]>([]);
 const hitsLine = ref<Line | null>(null);
 const hitAt = ref(0);
+/** The user walked to a row themselves (an arrow, the pointer). */
+const walked = ref(false);
+/** The row Enter takes; none (-1) while what is typed is a whole address of its own, which an
+ * offered one that only holds it (`ali@firma.com` in `kali@firma.com`) never replaces unasked. */
+const hitOn = computed(() => {
+  const line = hitsLine.value;
+  if (!line || walked.value) return hitAt.value;
+  const written = parseAddrs(typed[line]);
+  if (written.length !== 1 || !validAddr(written[0])) return hitAt.value;
+  return hits.value.findIndex((hit) => hit.address.toLowerCase() === written[0].address.toLowerCase());
+});
 const hitsAt = ref<{ left: number; top: number; width: number } | null>(null);
 const hitsPop = ref<HTMLElement | null>(null);
 let hitsTimer: number | undefined;
@@ -132,6 +151,7 @@ let hitsAsk = 0;
 
 function lookUp(line: Line): void {
   window.clearTimeout(hitsTimer);
+  walked.value = false;
   // Each keystroke makes the answers asked for before it stale, those it clears too.
   const mine = ++hitsAsk;
   const typedNow = typed[line].trim();
@@ -202,12 +222,18 @@ async function attach(): Promise<void> {
   problem.value = "";
   try {
     const picked = await api.mailAttachPick();
-    draft.attachments.push(...picked.filter((file) => !draft.attachments.some((each) => each.token === file.token)));
+    draft.attachments.push(...picked.taken.filter((file) => !draft.attachments.some((each) => each.token === file.token)));
+    if (picked.left.length) problem.value = t("mail.compose.filesLeft", { names: picked.left.join(", ") });
   } catch (reason) {
     problem.value = problemText(reason);
   } finally {
     picking.value = false;
   }
+}
+
+function detach(at: number): void {
+  const [file] = draft.attachments.splice(at, 1);
+  if (file) dropFiles([file.token], box);
 }
 
 /* ---------- send, save, close ---------- */
@@ -268,6 +294,15 @@ async function saveAndClose(): Promise<void> {
 
 function leave(): void {
   closeComposer(box.key);
+  letFilesGo();
+}
+
+/** This composer goes for good, its words on the server or thrown away: so do its files here. */
+function letFilesGo(): void {
+  dropFiles(
+    draft.attachments.map((file) => file.token),
+    box,
+  );
 }
 
 /** The question up: this composer closed, or another one asked for in its place. */
@@ -299,11 +334,11 @@ async function answered(id: string): Promise<void> {
   const why = asking.value;
   asking.value = null;
   if (why === "replace") {
-    if (id === "save") replaced(await saveDraft());
-    else if (id === "discard") {
-      await discard();
-      replaced(true);
-    } else replaced(false);
+    if (id === "cancel") return replaced(false);
+    if (id === "save" && !(await saveDraft())) return replaced(false);
+    if (id === "discard") await discard();
+    replaced(true);
+    letFilesGo();
     return;
   }
   if (id === "save") await saveAndClose();
@@ -501,7 +536,7 @@ onBeforeUnmount(() => {
           <span v-for="(file, at) in draft.attachments" :key="file.token" class="file" data-h="row">
             <Icon name="paperclip" :size="12" /><span class="fn">{{ file.name }}</span
             ><span class="fs">{{ fileSize(file.size) }}</span>
-            <button type="button" class="tx" data-h="btn" data-quiet :aria-label="t('mail.compose.removeFile', { name: file.name })" @click="draft.attachments.splice(at, 1)">
+            <button type="button" class="tx" data-h="btn" data-quiet :aria-label="t('mail.compose.removeFile', { name: file.name })" @click="detach(at)">
               <Icon name="close" :size="9" />
             </button>
           </span>
@@ -570,10 +605,10 @@ onBeforeUnmount(() => {
           class="hr"
           role="option"
           data-h="row"
-          :aria-selected="at === hitAt"
-          :data-on="at === hitAt ? '1' : undefined"
+          :aria-selected="at === hitOn"
+          :data-on="at === hitOn ? '1' : undefined"
           @pointerdown.prevent="hitsLine && takeHit(hitsLine, hit)"
-          @mouseenter="hitAt = at"
+          @pointermove="((hitAt = at), (walked = true))"
         >
           <span class="hn"
             ><template v-for="(piece, i) in marked(hit.name || hit.address)" :key="i"

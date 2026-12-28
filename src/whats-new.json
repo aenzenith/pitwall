@@ -63,6 +63,27 @@
         "ja": "設定で用途ごとに並び、オンの数も分かります。グループを開くとスイッチを変えられます。",
         "zh-Hans": "设置里现在按用途排列，并显示开启了几个。展开一组就能改它的开关。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Mail tells you when a message didn't go",
+        "tr": "Gidemeyen posta artık haber veriliyor",
+        "de": "Mail meldet, wenn etwas nicht hinausging",
+        "es": "Correo te avisa si un mensaje no salió",
+        "ru": "Почта скажет, если письмо не ушло",
+        "ja": "送れなかったメールをお知らせします",
+        "zh-Hans": "邮件没发出去会告诉你"
+      },
+      "body": {
+        "en": "Replies to mail you sent yourself now reach the right person, and files too big to attach are named.",
+        "tr": "Kendi gönderdiğin bir postayı yanıtladığında yanıt doğru kişiye gidiyor. Eklenemeyecek kadar büyük dosyalar da adıyla söyleniyor.",
+        "de": "Antworten auf deine eigenen gesendeten Mails gehen jetzt an die richtige Person, und zu große Dateien werden beim Namen genannt.",
+        "es": "Las respuestas a correos que enviaste tú llegan a la persona correcta, y los archivos demasiado grandes se indican por su nombre.",
+        "ru": "Ответы на ваши же отправленные письма теперь уходят нужному человеку, а слишком большие файлы называются по имени.",
+        "ja": "自分が送ったメールへの返信が正しい相手に届き、大きすぎて添付できないファイルは名前で知らせます。",
+        "zh-Hans": "回复自己发出的邮件时，会发给正确的人；太大而无法添加的文件也会列出名字。"
+      }
     }
   ]
 }

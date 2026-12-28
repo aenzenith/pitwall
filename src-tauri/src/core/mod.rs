@@ -107,7 +107,7 @@ pub use phone::{PhoneMark, PhoneStatus};
 mod gchat;
 pub use gchat::{Answered as GChatAnswered, AskView as GChatAsk, Compose as GChatCompose, Drive as GChatDrive, FoundList as GChatFound, GChatSummary, GChatView, HeldView as GChatHeld, Msg as GChatMsg, NewSpace as GChatNewSpace, OutView as GChatOut, Person as GChatPerson, SpaceInfo as GChatSpaceInfo, StatusChange as GChatStatusChange, Talk as GChatTalk, Unsent as GChatUnsent};
 mod mail;
-pub use mail::{AccountPatch, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, PickedView, SavedAll, Unsubscribed};
+pub use mail::{AccountPatch, AttachTaken, Contact, Digest, ImapForm, MailAccountView, MailBody, MailDraft, MailFolderView, MailItem, MailList, MailPlace, MailPresetView, MailScope, MailSummary, MailView, MoveDone, MoveTarget, OutboxView, ParkFailure, SavedAll, Unsubscribed};
 pub use hosts::{CodeView, HostsSummary, HostsView, RunLog};
 pub use calendar::CalendarView;
 pub use captures::{CaptureMeans, CaptureSent, CaptureTry, CaptureView, Which as CaptureWhich};

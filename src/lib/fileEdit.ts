@@ -473,7 +473,11 @@ export async function closeWindowAsking(path: string): Promise<void> {
  * (a quit is held while there is any), and settled before the files are asked about: false keeps
  * Pitwall as it is.
  */
-export const beside = { count: ref(0), settle: null as ((reason: "quit" | "update") => Promise<boolean>) | null };
+export const beside = { count: ref(0), settle: null as ((reason: "quit" | "update", stage?: QuitStage) => Promise<boolean>) | null };
+
+/** Which of a quit's two askings this is (unsaved.rs): before the chequered flag, when it may still
+ * be called off; past it, with only what waits to go left; or both in one (the system's own quit). */
+export type QuitStage = "first" | "last" | "all";
 
 /** Before a restart for an update (UpdateDialog): whatever is unsaved, asked about. */
 export async function settleForUpdate(): Promise<boolean> {
@@ -481,10 +485,18 @@ export async function settleForUpdate(): Promise<boolean> {
   return askUnsaved("update", dirtyFiles());
 }
 
+/** The files the user let go before the flag, each with the text it held then. */
+let letGo = new Map<Buffer, Buffer["state"]["doc"]>();
+
 /** Before a quit the core holds (UnsavedDialog): the mail first, then the files. */
-export async function settleForQuit(): Promise<boolean> {
-  if (beside.settle && !(await beside.settle("quit"))) return false;
-  return askUnsaved("quit", dirtyFiles());
+export async function settleForQuit(stage: QuitStage = "all"): Promise<boolean> {
+  if (stage !== "last") letGo = new Map();
+  if (beside.settle && !(await beside.settle("quit", stage))) return false;
+  // Past the flag only what was written since is asked about: the editor stays open while the mail
+  // is put into its Drafts.
+  const go = await askUnsaved("quit", dirtyFiles().filter((buffer) => !letGo.get(buffer)?.eq(buffer.state.doc)));
+  if (go) for (const buffer of dirtyFiles()) letGo.set(buffer, buffer.state.doc);
+  return go;
 }
 
 /* ---------- the core told how many are unsaved, for a quit ---------- */

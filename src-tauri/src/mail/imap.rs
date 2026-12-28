@@ -225,6 +225,19 @@ fn not_connected(text: &str) -> bool {
     text.to_ascii_lowercase().contains("authenticated but not connected")
 }
 
+/// A login turned down for now, not for its password: RFC 5530's codes for a server out of reach,
+/// a mailbox in use, a limit passed or a fault of the server's, and Gmail's and others' "too many
+/// connections" said in words alone. An account answered so is tried again; one whose password was
+/// refused (`[AUTHENTICATIONFAILED]`, or no reason given) isn't. Read only to pick the reason,
+/// never kept or shown.
+fn refused_for_now(text: &str) -> bool {
+    let text = text.to_ascii_lowercase();
+    if ["[authenticationfailed]", "[authorizationfailed]", "[expired]"].iter().any(|code| text.contains(code)) {
+        return false;
+    }
+    ["[unavailable]", "[inuse]", "[limit]", "[serverbug]", "[throttled]"].iter().any(|code| text.contains(code)) || (text.contains("too many") && text.contains("connection"))
+}
+
 /// An IMAP quoted string, or none when the text needs a literal (non-ASCII, a control character).
 fn quoted(text: &str) -> Option<String> {
     text.bytes().all(|byte| (0x20..0x7f).contains(&byte)).then(|| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")))
@@ -330,6 +343,24 @@ fn role_by_attribute(attribute: &NameAttribute) -> Option<Role> {
             _ => None,
         },
         _ => None,
+    }
+}
+
+/// A role no folder was given by the server goes to the first one named for it. Never on Gmail,
+/// which names its own: a folder there with such a name is the user's label.
+fn roles_by_name(folders: &mut [Folder], gmail: bool) {
+    if gmail {
+        return;
+    }
+    for at in 0..folders.len() {
+        if folders[at].role.is_some() || !folders[at].selectable {
+            continue;
+        }
+        if let Some(role) = role_by_name(&folders[at].name) {
+            if !folders.iter().any(|folder| folder.role == Some(role)) {
+                folders[at].role = Some(role);
+            }
+        }
     }
 }
 
@@ -727,9 +758,13 @@ async fn open(server: &Server, limit: Duration) -> Result<Client<Stream>, Proble
 }
 
 async fn login(client: Client<Stream>, auth: &Auth) -> Result<Session, Problem> {
-    let refused = |(error, _): (async_imap::error::Error, Client<Stream>)| match problem(error) {
-        Problem::Server | Problem::Refused => Problem::Auth,
-        other => other,
+    use async_imap::error::Error;
+    let refused = |(error, _): (Error, Client<Stream>)| match error {
+        Error::No(text) | Error::Bad(text) if refused_for_now(&text) => Problem::Server,
+        error => match problem(error) {
+            Problem::Server | Problem::Refused => Problem::Auth,
+            other => other,
+        },
     };
     match auth {
         Auth::Password { user, password } => client.login(user, password).await.map_err(refused),
@@ -1297,17 +1332,7 @@ impl Imap {
                 Folder { path: path.clone(), name: decode_utf7(segments.last().copied().unwrap_or(path)), role, depth: segments.len().saturating_sub(1), selectable }
             })
             .collect();
-        // A role no folder was given by the server goes to the first one named for it.
-        for at in 0..folders.len() {
-            if folders[at].role.is_some() || !folders[at].selectable {
-                continue;
-            }
-            if let Some(role) = role_by_name(&folders[at].name) {
-                if !folders.iter().any(|folder| folder.role == Some(role)) {
-                    folders[at].role = Some(role);
-                }
-            }
-        }
+        roles_by_name(&mut folders, self.gmail());
         Ok(folders)
     }
 
@@ -1728,6 +1753,39 @@ mod tests {
         let since = imap.since("INBOX", page.uid_validity, page.headers.first().map_or(0, |header| header.uid)).expect("since");
         println!("since the newest: {}", since.headers.len());
         imap.logout();
+    }
+
+    /// A login the server turns down for now is tried again; a refused password stops the account.
+    /// The texts are async-imap's, a code it doesn't know left in the words.
+    #[test]
+    fn only_a_refusal_for_now_is_tried_again() {
+        for text in [
+            r#"code: None, info: Some("[UNAVAILABLE] Temporary authentication failure.")"#,
+            r#"code: None, info: Some("[INUSE] Mailbox in use")"#,
+            r#"code: None, info: Some("[LIMIT] Maximum number of connections")"#,
+            r#"code: Some(Alert), info: Some("Too many simultaneous connections. (Failure)")"#,
+        ] {
+            assert!(refused_for_now(text), "{text}");
+        }
+        for text in [
+            r#"code: None, info: Some("[AUTHENTICATIONFAILED] Invalid credentials (Failure)")"#,
+            r#"code: None, info: Some("[AUTHENTICATIONFAILED] Too many failed connections")"#,
+            r#"code: Some(Alert), info: Some("Application-specific password required")"#,
+            r#"code: None, info: Some("LOGIN failed.")"#,
+            "code: None, info: None",
+        ] {
+            assert!(!refused_for_now(text), "{text}");
+        }
+    }
+
+    /// Gmail's "Archive" is a label of the user's: a role by its name would send mail there.
+    #[test]
+    fn a_gmail_label_takes_no_role_by_its_name() {
+        let folders = || vec![Folder { path: "Arşiv".into(), name: "Arşiv".into(), role: None, depth: 0, selectable: true }];
+        let (mut gmail, mut other) = (folders(), folders());
+        roles_by_name(&mut gmail, true);
+        roles_by_name(&mut other, false);
+        assert_eq!((gmail[0].role, other[0].role), (None, Some(Role::Archive)));
     }
 
     /// Without UIDPLUS nothing is expunged: a bare EXPUNGE would take every `\Deleted` message of

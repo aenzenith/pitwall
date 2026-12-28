@@ -5801,6 +5801,10 @@
   "core.mail.oauth.title": "You're signed in",
   "core.mail.oauth.body": "You can close this tab and go back to Pitwall.",
   "core.mail.posta": "Mail",
+  "core.mail.failed": "Your mail wasn't sent",
+  "core.mail.failedBody": "To {name}. It's waiting on the Mail page, and you can send it again from there.",
+  "core.mail.unsure": "Your mail may not have been sent",
+  "core.mail.unsureBody": "To {name}. Check your Sent folder before you send it again.",
   "core.tray.mail": "New mail: {count}",
   "mail.fresh": {
     "one": "{count} new message",
@@ -5846,6 +5850,7 @@
     "one": "Conversation bonds · {count}",
     "other": "Conversation bonds · {count}"
   },
+  "mail.settings.removeWaits": "{name} wasn't removed: a mail still waiting to go couldn't be put in its Drafts. It's on the Mail page. Send it or delete it, then try again.",
   "mail.card.openMail": "Open the mail",
   "mail.card.mailGone": "The mail is no longer in its account.",
   "mail.quit.title": {
@@ -5905,6 +5910,7 @@
   "mail.menu.card": "Make a card…",
   "mail.menu.accountSettings": "Account settings…",
   "mail.read.unflag": "Remove flag",
+  "mail.read.back": "Back to the list",
   "mail.allRead.menu": "Mark all as read",
   "mail.allRead.button": "Mark all read",
   "mail.bulk.count": {
@@ -5974,6 +5980,11 @@
   "mail.compose.hitCountIn": {
     "one": "{count} message · {name}",
     "other": "{count} messages · {name}"
+  },
+  "mail.compose.filesLeft": "These didn't fit, attachments can be 25 MB together: {names}",
+  "mail.failedCount": {
+    "one": "{count} message wasn't sent",
+    "other": "{count} messages weren't sent"
   },
   "core.dialog.mailAttachmentsSaveAll": "Choose a folder for the attachments",
   "settings.assistant": "Assistant",
@@ -7012,10 +7023,11 @@
     "one": "{count} chat message",
     "other": "{count} chat messages"
   },
-  "missed.chatMessage": "New chat message",
+  "missed.chatMessage": "New chat message: {name}",
   "missed.chatAsked": "Claude wants to write to {name}",
   "missed.chatAsked.codex": "Codex wants to write to {name}",
   "missed.chatAsked.antigravity": "Antigravity wants to write to {name}",
+  "missed.mailFailed": "Mail not sent: {name}",
   "sound.event.chatMessage": "New chat message",
   "settings.assistant.reads.gchatHint": "It reads the chats you bound to a project. It asks you before it writes to one.",
   "settings.assistant.reads.gchatOff": "Google Chat is off in Settings › Integrations, so Delta reads nothing of it.",

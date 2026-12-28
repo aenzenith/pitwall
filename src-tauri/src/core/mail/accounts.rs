@@ -254,14 +254,15 @@ impl Core {
         self.mail_view_of(id)
     }
 
-    /// An account gone: its watcher, what was read of it, what waited to be sent, its keyring item.
+    /// An account gone: its watcher, what was read of it, its keyring item. What waited to be sent
+    /// goes into its Drafts first, as when it is switched off; one that can't be put there keeps
+    /// the account, and comes back to its composer.
     pub fn mail_account_remove(self: &Arc<Self>, id: &str) -> Result<MailView, Problem> {
         if self.mail_account(id).is_none() {
             return Err(Problem::NotFound);
         }
-        let dropped = locked(&self.mail.outbox).drop_waiting(Some(id));
-        for draft in &dropped {
-            self.mail_drop_picked(draft);
+        if let Some(failure) = self.mail_park_all(Some(id), outbox::QUIT_MOST).into_iter().next() {
+            return Err(failure.problem.unwrap_or(Problem::Server));
         }
         self.mail_change(|mail| mail.accounts.retain(|account| account.id != id));
         self.mail_sync_watchers();

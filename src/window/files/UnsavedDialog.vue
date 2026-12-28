@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { useBackdropClose } from "../../lib/dialog";
-import { asking, saveAll, settleForQuit, type Buffer, type Refusal } from "../../lib/fileEdit";
+import { asking, saveAll, settleForQuit, type Buffer, type QuitStage, type Refusal } from "../../lib/fileEdit";
 import { t } from "../../lib/i18n";
 import { api, snapshot } from "../../lib/store";
 import FileIcon from "./FileIcon.vue";
@@ -99,19 +99,19 @@ let unlisten: UnlistenFn | null = null;
 let gone = false;
 let quitting = false;
 
-async function quitAsked(): Promise<void> {
+async function quitAsked(stage: QuitStage): Promise<void> {
   // Heard: the core waits for the answer however long it takes, even while another question
   // (a tab's, a window's) is still up before this one.
   void api.filesUnsavedShown().catch(() => undefined);
   if (quitting) return;
   quitting = true;
-  const go = await settleForQuit();
+  const go = await settleForQuit(stage);
   quitting = false;
   void api.filesQuitAnswer(go).catch(() => undefined);
 }
 
 onMounted(async () => {
-  const stop = await getCurrentWindow().listen("files-unsaved-ask", () => void quitAsked());
+  const stop = await getCurrentWindow().listen<QuitStage | null>("files-unsaved-ask", (event) => void quitAsked(event.payload ?? "all"));
   if (gone) return stop();
   unlisten = stop;
 });

@@ -5800,6 +5800,10 @@
   "core.mail.oauth.title": "Du bist angemeldet",
   "core.mail.oauth.body": "Du kannst diesen Tab schließen und zu Pitwall zurückkehren.",
   "core.mail.posta": "Mail",
+  "core.mail.failed": "Deine Mail wurde nicht gesendet",
+  "core.mail.failedBody": "An {name}. Sie wartet auf der Mail-Seite, dort kannst du sie erneut senden.",
+  "core.mail.unsure": "Deine Mail wurde vielleicht nicht gesendet",
+  "core.mail.unsureBody": "An {name}. Schau in „Gesendet“ nach, bevor du sie erneut sendest.",
   "core.tray.mail": "Neue Mails: {count}",
   "mail.fresh": {
     "one": "{count} neue Mail",
@@ -5845,6 +5849,7 @@
     "one": "Verknüpfte Unterhaltungen · {count}",
     "other": "Verknüpfte Unterhaltungen · {count}"
   },
+  "mail.settings.removeWaits": "{name} wurde nicht entfernt, weil eine noch wartende Mail nicht in die Entwürfe gelegt werden konnte. Sie liegt auf der Seite Mail. Sende oder lösche sie und versuch es dann noch einmal.",
   "mail.card.openMail": "Mail öffnen",
   "mail.card.mailGone": "Die Mail ist nicht mehr in ihrem Konto.",
   "mail.quit.title": {
@@ -5904,6 +5909,7 @@
   "mail.menu.card": "Zur Karte machen…",
   "mail.menu.accountSettings": "Kontoeinstellungen…",
   "mail.read.unflag": "Markierung entfernen",
+  "mail.read.back": "Zurück zur Liste",
   "mail.allRead.menu": "Alle als gelesen markieren",
   "mail.allRead.button": "Alle gelesen",
   "mail.bulk.count": {
@@ -5973,6 +5979,11 @@
   "mail.compose.hitCountIn": {
     "one": "{count} Nachricht · {name}",
     "other": "{count} Nachrichten · {name}"
+  },
+  "mail.compose.filesLeft": "Anhänge dürfen zusammen höchstens 25 MB groß sein, diese fehlen: {names}",
+  "mail.failedCount": {
+    "one": "{count} Mail nicht gesendet",
+    "other": "{count} Mails nicht gesendet"
   },
   "core.dialog.mailAttachmentsSaveAll": "Ordner für die Anhänge wählen",
   "settings.assistant": "Assistent",
@@ -7011,10 +7022,11 @@
     "one": "{count} Chatnachricht",
     "other": "{count} Chatnachrichten"
   },
-  "missed.chatMessage": "Neue Chatnachricht",
+  "missed.chatMessage": "Neue Chatnachricht: {name}",
   "missed.chatAsked": "Claude möchte an {name} schreiben",
   "missed.chatAsked.codex": "Codex möchte an {name} schreiben",
   "missed.chatAsked.antigravity": "Antigravity möchte an {name} schreiben",
+  "missed.mailFailed": "Mail nicht gesendet: {name}",
   "sound.event.chatMessage": "Neue Chatnachricht",
   "settings.assistant.reads.gchatHint": "Er liest die Chats, die du mit einem Projekt verknüpft hast. Bevor er in einen schreibt, fragt er dich.",
   "settings.assistant.reads.gchatOff": "Google Chat ist unter Einstellungen › Integrationen aus, deshalb liest Delta nichts davon.",

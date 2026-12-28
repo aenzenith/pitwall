@@ -8,6 +8,7 @@ import Spinner from "../../components/Spinner.vue";
 import { enterKey } from "../../lib/platform";
 import { clock, duration } from "../../lib/day";
 import { AGENT_ORDER, agentKey, agentsKey } from "../../lib/format";
+import { settleForQuit } from "../../lib/fileEdit";
 import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
 import { shellRequest } from "../../lib/flag";
@@ -399,6 +400,11 @@ async function quit(runOn: boolean): Promise<void> {
   if (quitting.value) return;
   quitting.value = true;
   quitKept.value = runOn;
+  // The mail that still waits to go is put into the Drafts only now that the quit is the user's.
+  if (!(await settleForQuit("last"))) {
+    quitting.value = false;
+    return;
+  }
   try {
     await (runOn ? api.flagQuitKeep() : api.flagQuit());
   } catch {
@@ -409,7 +415,21 @@ async function quit(runOn: boolean): Promise<void> {
 /* ---------- life ---------- */
 
 /** The window goes somewhere of its own (a terminal, a project, a page): the dialog would cover it. */
-const REVEALS = ["reveal-terminal", "reveal-project", "reveal-output", "reveal-page", "reveal-fuel"];
+const REVEALS = [
+  "reveal-terminal",
+  "reveal-project",
+  "reveal-output",
+  "reveal-files",
+  "reveal-page",
+  "reveal-fuel",
+  "reveal-mail",
+  "reveal-gchat",
+  "reveal-task",
+  "reveal-waiting",
+  "focus-terminal",
+  "show-canvas",
+  "delta-asked",
+];
 const unlisten: UnlistenFn[] = [];
 let gone = false;
 

@@ -57,9 +57,10 @@ const runs = computed(() => (props.html || !props.text ? [] : textRuns(props.tex
 
 <style scoped src="./reset.css"></style>
 <style scoped>
+/* Never under a readable height: in a short window the mail scrolls with its attachments under it. */
 .mframe {
   flex: 1;
-  min-height: 0;
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -67,7 +68,7 @@ const runs = computed(() => (props.html || !props.text ? [] : textRuns(props.tex
 /* The mail's own page: a sheet of paper, as mail is written for one; it scrolls within. */
 .paperw {
   flex: 1;
-  min-height: 220px;
+  min-height: 0;
   display: flex;
   padding: 3px;
 }

@@ -161,7 +161,11 @@ const folderKeys = computed<MailScope[]>(() => {
 });
 
 function pickScope(next: MailScope): void {
-  if (keyOf(next) === scopeKey.value) return;
+  if (keyOf(next) === scopeKey.value) {
+    // In a narrow window the folder's own row leads back to its list too.
+    if (paneOpen.value) back();
+    return;
+  }
   scope.value = next;
 }
 
@@ -360,6 +364,13 @@ async function retry(id: string): Promise<void> {
 
 const drafts = computed(() => scope.value.kind === "drafts");
 
+/** Whose name a row leads with: whom it goes to in the drafts and in what was sent, else its sender. */
+function rowName(item: MailItem): string {
+  const to = item.to.map(who).join(", ");
+  if (drafts.value || item.draft) return to || t("mail.draft.noOne");
+  return ((scope.value.kind === "sent" || roleOf(item) === "sent") && to) || who(item.from);
+}
+
 /* ---------- the mail picked ---------- */
 
 const selected = ref<string | null>(null);
@@ -461,8 +472,20 @@ const ICON_OF: Record<MailMoveTarget["kind"], Undone["icon"]> = { archive: "arch
 /** The folder each account's mail was moved to last, for the picker's first row. */
 const lastMoved = ref(new Map<string, string>());
 
-/** A move of the mail: out of the list at once, its strip offering it back. */
-async function moveTo(ids: string[], target: MailMoveTarget): Promise<void> {
+/** The role of the folder a mail lies in. */
+const roleOf = (item: MailItem): MailFolder["role"] => folders.value.find((folder) => folder.account === item.account && folder.path === item.folder)?.role;
+
+/** It lies where the move would put it (Gmail's archive is All Mail). */
+function thereAlready(item: MailItem, target: MailMoveTarget): boolean {
+  if (target.kind === "folder") return item.folder === target.path;
+  const role = roleOf(item);
+  return role === target.kind || (target.kind === "archive" && role === "all");
+}
+
+/** A move of the mail: out of the list at once, its strip offering it back. What lies there already
+ * stays as it is. */
+async function moveTo(asked: string[], target: MailMoveTarget): Promise<void> {
+  const ids = asked.filter((id) => !items.value.some((item) => item.id === id && thereAlready(item, target)));
   if (!ids.length) return;
   actionError.value = "";
   const who = senders(ids);
@@ -483,7 +506,7 @@ async function moveTo(ids: string[], target: MailMoveTarget): Promise<void> {
     if (done.failed) {
       actionError.value = problemText(done.failed);
       void bringBack(rows, done.kept ?? []);
-    }
+    } else if (!done.moved) void bringBack(rows, ids);
   } catch (reason) {
     actionError.value = problemText(reason);
     void bringBack(rows, ids);
@@ -498,13 +521,25 @@ async function undoMove(token: string): Promise<void> {
   if (stripBusy.value) return;
   stripBusy.value = `undo:${token}`;
   stripError.value = "";
+  const strip = undos.value.find((each) => each.token === token);
   try {
     await api.mailUndo(token);
     undos.value = undos.value.filter((each) => each.token !== token);
     void loadList(true);
     void loadFolders();
   } catch (reason) {
-    stripError.value = problemText(reason);
+    if (problemOf(reason) === "notFound") {
+      // Its ten minutes are over: nothing left to try again.
+      undos.value = undos.value.filter((each) => each.token !== token);
+      actionError.value = problemText(reason);
+    } else {
+      // The strip stays for another try, whenever the answer came.
+      stripError.value = problemText(reason);
+      const until = Date.now() + UNDO_SHOWN_MS;
+      const sent = outbox.value.find((box) => box.undo === token);
+      if (strip) undos.value = [...undos.value.filter((each) => each.token !== token), { ...strip, until }];
+      else if (sent) sentShown.value = new Map(sentShown.value).set(sent.nonce, until);
+    }
   } finally {
     stripBusy.value = null;
   }
@@ -582,6 +617,18 @@ const many = computed(() => chosen.value.size > 1);
 const chosenItems = computed(() => items.value.filter((item) => chosen.value.has(item.id)));
 let anchor: string | null = null;
 
+// A picked mail the list no longer shows (another filter, one read under Unread) leaves the pick: the
+// bulk bar acts on what is in sight alone.
+watch(
+  () => shown.value,
+  (list) => {
+    if (!chosen.value.size) return;
+    const seen = new Set(list.map((item) => item.id));
+    const left = [...chosen.value].filter((id) => seen.has(id));
+    if (left.length < chosen.value.size) chosen.value = new Set(left.length > 1 ? left : []);
+  },
+);
+
 /** A row's click: alone, the mail opens; with ⌘ it joins or leaves the pick; with ⇧ the rows from
  * the last one clicked are picked. */
 function rowClick(item: MailItem, event: MouseEvent): void {
@@ -625,7 +672,8 @@ function chooseAll(): void {
 /** The pick as it stands; one mail left of it is no pick but the mail open, so that what the
  * actions name is what the reading pane shows. */
 function setChosen(next: Set<string>): void {
-  if (next.size !== 1) {
+  // In a narrow window that mail would cover the list the others are picked in.
+  if (next.size !== 1 || narrow.value) {
     chosen.value = next;
     return;
   }
@@ -648,7 +696,7 @@ const allFlagged = computed(() => chosenItems.value.every((item) => item.flagged
 /** Whether the picked mails are all in a Spam folder: the bar offers "Spam değil". */
 const inJunk = (picked: MailItem[]): boolean => picked.length > 0 && picked.every((item) => folders.value.find((folder) => folder.account === item.account && folder.path === item.folder)?.role === "junk");
 const canMoveAll = (picked: MailItem[], role: "archive" | "trash" | "junk"): boolean =>
-  picked.length > 0 && picked.every((item) => (role === "archive" ? !!accountView(item.account)?.roles.archive : role === "trash" ? !!accountView(item.account)?.roles.trash : folders.value.some((folder) => folder.account === item.account && folder.role === "junk")));
+  picked.some((item) => !thereAlready(item, { kind: role })) && picked.every((item) => (role === "archive" ? !!accountView(item.account)?.roles.archive : role === "trash" ? !!accountView(item.account)?.roles.trash : folders.value.some((folder) => folder.account === item.account && folder.role === "junk")));
 
 function spam(picked: MailItem[]): void {
   void moveTo(
@@ -799,8 +847,10 @@ function placeFoot(): void {
 /** Where a row of the column takes the mail dropped on it, if it does: by its `data-drop`. */
 function dropTarget(key: string | null, ids: string[]): MailMoveTarget | null {
   if (!key) return null;
-  if (key === "inbox") return { kind: "inbox" };
-  if (key === "archive") return { kind: "archive" };
+  if (key === "inbox" || key === "archive") {
+    const target: MailMoveTarget = { kind: key };
+    return items.value.some((item) => ids.includes(item.id) && !thereAlready(item, target)) ? target : null;
+  }
   const [kind, account, ...rest] = key.split(":");
   const path = rest.join(":");
   if (kind !== "folder" || !account) return null;
@@ -882,6 +932,39 @@ function digestOpen(id: string, reply = false): void {
   selected.value = id;
   void nextTick(() => reveal(id));
 }
+
+/* ---------- a narrow window: the mail in the list's place ---------- */
+
+/** What the three columns need side by side: the folders, a list of 320 and a mail of 360. */
+const THREE = 952;
+const narrow = ref(false);
+/** The mail picked, or the summary, stands in the list's place, with a way back over it. */
+const paneOpen = computed(() => narrow.value && (!!selected.value || !!digesting.value || !!digest.value));
+const sideEl = ref<HTMLElement | null>(null);
+/** The mail last read: the keys go on from it once the list is back. */
+let lastRead: string | null = null;
+watch(selected, (id) => {
+  if (id) lastRead = id;
+});
+
+const pageWatch = new ResizeObserver(([entry]) => (narrow.value = entry.contentRect.width < THREE));
+
+/** Back to the list, where it was left. */
+function back(): void {
+  if (digesting.value) void api.mailAgentCancel();
+  digest.value = null;
+  selected.value = null;
+}
+
+// The keyboard follows from the one to the other, never out of a field.
+watch(
+  paneOpen,
+  (open) => {
+    if (inField(document.activeElement)) return;
+    (open ? sideEl.value : listEl.value)?.focus({ preventScroll: true });
+  },
+  { flush: "post" },
+);
 
 /* ---------- keys ---------- */
 
@@ -1064,7 +1147,7 @@ function move(by: number): void {
   chosen.value = new Set();
   const all = shown.value.filter((item) => !item.draft);
   if (!all.length) return;
-  const at = all.findIndex((item) => item.id === selected.value);
+  const at = all.findIndex((item) => item.id === (selected.value ?? lastRead));
   const next = all[at < 0 ? 0 : Math.min(all.length - 1, Math.max(0, at + by))];
   if (!next) return;
   selected.value = next.id;
@@ -1083,11 +1166,18 @@ function onKey(event: KeyboardEvent): void {
   const picked = targets();
   const key = event.key.toLowerCase();
   if (event.key === "Escape" && many.value) chosen.value = new Set();
+  else if (event.key === "Escape" && paneOpen.value) {
+    // Once every other listener had it: a menu or a pane over the mail closes first.
+    window.setTimeout(() => {
+      if (!event.defaultPrevented) back();
+    });
+    return;
+  }
   else if (key === "j") move(1);
   else if (key === "k") move(-1);
   else if (key === "r" && body.value && item && !many.value) openReply(body.value, false, quoteOf(body.value));
   else if (key === "e" && picked.length && canMoveAll(picked, "archive")) void archive(picked.map((each) => each.id));
-  else if ((event.key === "Delete" || event.key === "Backspace") && picked.length) void trash(picked.map((each) => each.id));
+  else if ((event.key === "Delete" || event.key === "Backspace") && picked.length && canMoveAll(picked, "trash")) void trash(picked.map((each) => each.id));
   else return;
   event.preventDefault();
 }
@@ -1211,6 +1301,7 @@ watch(
 
 onMounted(() => {
   window.addEventListener("resize", placeFoot);
+  if (pageEl.value) pageWatch.observe(pageEl.value);
   void loadMailView();
   void loadFolders();
   void loadOutbox();
@@ -1222,6 +1313,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKey);
   window.removeEventListener("resize", placeFoot);
   sightWatch.disconnect();
+  pageWatch.disconnect();
   window.clearInterval(ticker);
   window.clearTimeout(searchTimer);
   window.clearTimeout(changedTimer);
@@ -1285,7 +1377,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <div v-else class="body three">
+    <div v-else :class="['body', 'three', { two: narrow }]">
       <!-- The folders: the smart ones, each account's, the projects mail is bound to. -->
       <section class="fcol" data-h="sheet" data-bend="left" data-cut="4 14 4 14" data-grid="0 0 0 0">
         <div class="list" data-h="list" role="listbox" tabindex="0" :aria-label="t('mail.folders')" @keydown="onFolderKey">
@@ -1407,7 +1499,7 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- The list of the folder picked, by day: a middle column, level, cut as the board's are. -->
-      <section ref="lcolEl" class="lcol" data-h="sheet" data-bend="none" data-cut="12 12 4 4" data-grid="0 0 0 0" @scroll.passive="onListScroll">
+      <section ref="lcolEl" :class="['lcol', { away: paneOpen }]" data-h="sheet" data-bend="none" data-cut="12 12 4 4" data-grid="0 0 0 0" @scroll.passive="onListScroll">
         <div v-for="account in lost" :key="account.id" class="estrip" data-h="row" data-state="warn" data-tick="2">
           <Icon :name="account.state === 'noMailbox' ? 'inbox' : 'lock'" :size="13" />
           <span class="et">{{ lostText(account.state, accountView(account.id)?.provider, account.name) }}</span>
@@ -1542,7 +1634,7 @@ onBeforeUnmount(() => {
               <input v-if="many" type="checkbox" class="rck" data-h="check" :checked="chosen.has(item.id)" :aria-label="t('mail.bulk.pick')" @click.stop="toggleChosen(item)" @pointerdown.stop />
               <span class="r1a">
                 <i v-if="!item.seen" class="ud" data-h="dot" data-tone="white"></i>
-                <b>{{ drafts || item.draft ? item.to.map(who).join(", ") || t("mail.draft.noOne") : who(item.from) }}</b>
+                <b>{{ rowName(item) }}</b>
                 <Icon v-if="item.flagged" name="flag" :size="11" class="mk" />
                 <Icon v-if="item.attachments" name="paperclip" :size="11" class="mk" />
                 <span class="t">{{ shortWhen(item.date, now) }}</span>
@@ -1575,7 +1667,10 @@ onBeforeUnmount(() => {
       </section>
 
       <!-- The mail picked, whole. -->
-      <section class="side" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0">
+      <section ref="sideEl" :class="['side', { away: narrow && !paneOpen }]" tabindex="-1" data-h="sheet" data-bend="right" data-cut="14 4 14 4" data-grid="0 0 0 0">
+        <div v-if="paneOpen" class="backbar">
+          <button type="button" class="ab sm" data-h="btn" data-cut="3" @click="back"><Icon name="back" :size="13" />{{ t("mail.read.back") }}</button>
+        </div>
         <!-- The unread summed up by an agent, in two groups: what asks something of the user, and
              what is there to be known. -->
         <div v-if="digesting && !selected" class="digest">
@@ -1635,6 +1730,7 @@ onBeforeUnmount(() => {
           :reading="reading"
           :error="readError"
           :ask="paneAsk?.id === selected ? paneAsk : null"
+          :here="roleOf(pickedItem)"
           :same-sender="items.filter((each) => each.from.address.toLowerCase() === pickedItem!.from.address.toLowerCase() && each.folder === inboxOf(each.account)).map((each) => each.id)"
           @archive="archive([$event])"
           @archive-all="archive($event)"
@@ -1823,7 +1919,27 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr);
 }
 .body.three {
-  grid-template-columns: 216px 400px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(320px, 400px) minmax(360px, 1fr);
+}
+/* Too narrow for the three: the list and the mail share the second column, one of them seen. The
+   other keeps its box, so the list stays where it was scrolled. */
+.body.three.two {
+  grid-template-columns: 216px minmax(0, 1fr);
+}
+.body.two > .lcol,
+.body.two > .side {
+  grid-area: 1 / 2;
+}
+.away {
+  visibility: hidden;
+}
+.side:focus {
+  outline: none;
+}
+.backbar {
+  flex-shrink: 0;
+  display: flex;
+  padding: 14px 22px 0;
 }
 .col,
 .fcol,

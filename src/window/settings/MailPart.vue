@@ -6,7 +6,7 @@ import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t } from "../../lib/i18n";
 import { isMac, isWindows } from "../../lib/platform";
-import { loadMailView, mailSettings, mailView, needsUser, problemText, providerMark, stateText } from "../../lib/mail";
+import { loadMailView, mailSettings, mailView, needsUser, problemOf, problemText, providerMark, stateText } from "../../lib/mail";
 import { api } from "../../lib/store";
 import type { MailAccountView, MailRule, MailSettings } from "../../lib/types";
 import MailAddDialog from "../mail/MailAddDialog.vue";
@@ -102,12 +102,17 @@ const REMOVE: AskButton[] = [
 async function removed(answer: string): Promise<void> {
   const account = removing.value;
   removing.value = null;
-  if (answer !== "remove" || !account) return;
+  if (answer !== "remove" || !account || busy.value) return;
   error.value = "";
+  // What still waits to go is put into its Drafts first, which may take a few seconds.
+  busy.value = account.id;
   try {
     view.value = await api.mailAccountRemove(account.id);
   } catch (reason) {
-    error.value = problemText(reason);
+    const problem = problemOf(reason);
+    error.value = problem === "keyring" || problem === "notFound" ? problemText(reason) : t("mail.settings.removeWaits", { name: account.name });
+  } finally {
+    busy.value = null;
   }
 }
 
@@ -239,6 +244,7 @@ onBeforeUnmount(() => window.removeEventListener("focus", load));
           class="x"
           :title="t('mail.settings.remove')"
           :aria-label="t('mail.settings.removeName', { name: account.name })"
+          :disabled="busy === account.id"
           @click="removing = account"
         >
           <Icon name="trash" :size="12" />

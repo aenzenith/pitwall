@@ -49,7 +49,7 @@ import { askDeltaAbout, callDelta, closeDelta, deltaAsked, deltaOn } from "../li
 import { DELTA_ASKED, type DeltaAsked } from "../lib/deltaAsk";
 import { openFirst } from "./overview/walk";
 import { listenTask, taskAsked } from "../lib/clickupTask";
-import { listenMail, mailFresh, mailOn } from "../lib/mail";
+import { listenMail, mailFailed, mailFresh, mailOn } from "../lib/mail";
 import { floatOpen as chatFloatOpen, floatTabs as chatFloatTabs, gchatFresh, gchatOn, gchatSettingsAsked, listenGchat, openChat, asks as chatAsksOpen } from "../lib/gchat/store";
 import { checkpointCount, checkpointPick, hostsOn, pageAsked, runCall } from "../lib/checkpoint";
 import { lazy, warm } from "../lib/lazy";
@@ -1297,9 +1297,11 @@ function server(project: Project): string {
             <Icon name="pull-request" /> <span class="nav-label">{{ t("checkpoint.nav") }}</span>
             <span v-if="checkpointCount" class="deps-badge" :aria-label="t('checkpoint.waiting', { count: checkpointCount })">{{ checkpointCount }}</span>
           </button>
-          <!-- Posta: while it is on; its count is the new mail written to the user. -->
+          <!-- Posta: while it is on; its count is the new mail written to the user, the red one what
+               couldn't be sent. -->
           <button v-if="mailOn" data-h="row" type="button" :class="{ on: view === 'mail' }" :aria-current="view === 'mail' ? 'page' : undefined" @click="turnTo('mail')">
             <Icon name="mail" /> <span class="nav-label">{{ t("mail.nav") }}</span>
+            <span v-if="mailFailed" class="laps-badge" :title="t('mail.failedCount', { count: mailFailed })" :aria-label="t('mail.failedCount', { count: mailFailed })">{{ mailFailed }}</span>
             <span v-if="mailFresh" class="deps-badge" :aria-label="t('mail.fresh', { count: mailFresh })">{{ mailFresh }}</span>
           </button>
           <!-- The chat page (Google Chat, the one service it has so far): while it is on; its count is what is written to the user. The floating
@@ -2036,6 +2038,15 @@ function server(project: Project): string {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--warn);
+}
+
+/* Posta's: what couldn't be sent stands right before its new mail. */
+.laps-badge + .deps-badge {
+  margin-left: 0;
+}
+
+:root[data-theme="light"] .deps-badge {
+  color: var(--warn-text);
 }
 
 /* All the room between the brand and the foot. Too short for what it holds (a small window,

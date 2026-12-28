@@ -13,7 +13,7 @@ const AUTHORS_COMMITS: &str = "2000";
 /// A card's note takes this much of a mail's text at most.
 const NOTE_MOST: usize = 20_000;
 /// All the files picked for messages, held at once.
-const PICKED_MOST: usize = 25 * 1024 * 1024;
+pub(super) const PICKED_MOST: usize = 25 * 1024 * 1024;
 /// A draft opened again carries this many of its References at most, the latest.
 const THREAD_MOST: usize = 50;
 /// Parts a forward's file's token: the forwarded mail's id, its place and how many there are.
@@ -795,37 +795,32 @@ impl Core {
     }
 
     /// Files picked to go with a message: read into memory under tokens of their own, 25 MB at
-    /// most for all that are held. One that doesn't fit, and those after it, are left out.
-    pub fn mail_attach_take(&self, files: Vec<PathBuf>) -> Result<Vec<PickedView>, Problem> {
+    /// most for all that are held. One that doesn't fit, or can't be read, is left out and named.
+    pub fn mail_attach_take(&self, files: Vec<PathBuf>) -> AttachTaken {
         let mut picked = locked(&self.mail.picked);
         let mut held: usize = picked.values().map(|file| file.data.len()).sum();
-        let mut taken = Vec::new();
-        let mut refused = false;
+        let (mut taken, mut left) = (Vec::new(), Vec::new());
         for file in files {
-            let Ok(meta) = std::fs::metadata(&file) else {
-                continue;
-            };
-            if !meta.is_file() {
-                continue;
-            }
-            let size = usize::try_from(meta.len()).unwrap_or(usize::MAX);
-            if held.saturating_add(size) > PICKED_MOST {
-                refused = true;
-                break;
-            }
-            let Ok(data) = std::fs::read(&file) else {
-                continue;
-            };
             let name = engine::names::safe_file_name(&file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default());
+            let fits = std::fs::metadata(&file).is_ok_and(|meta| meta.is_file() && held.saturating_add(usize::try_from(meta.len()).unwrap_or(usize::MAX)) <= PICKED_MOST);
+            let Some(data) = fits.then(|| std::fs::read(&file).ok()).flatten() else {
+                left.push(name);
+                continue;
+            };
             held += data.len();
             let token = crate::start::new_uuid();
             taken.push(PickedView { token: token.clone(), name: name.clone(), size: data.len() });
             picked.insert(token, Picked { mime: mime_of(&name).to_string(), name, data, at: Instant::now() });
         }
-        if taken.is_empty() && refused {
-            return Err(Problem::TooBig);
-        }
-        Ok(taken)
+        AttachTaken { taken, left }
+    }
+
+    /// Files a composer let go of (taken off the message, or the composer closed with its draft
+    /// saved): out of memory at once, since every picked file shares its room. Never one a message
+    /// in the outbox still names.
+    pub fn mail_attach_drop(&self, tokens: &[String]) {
+        let named = locked(&self.mail.outbox).tokens();
+        locked(&self.mail.picked).retain(|token, _| !tokens.contains(token) || named.contains(token));
     }
 
     /// The files the open composers still hold (the page's word every few minutes, and as a forward's

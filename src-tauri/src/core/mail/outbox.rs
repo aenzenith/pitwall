@@ -545,9 +545,10 @@ impl Core {
         let post = self.mail_post();
         std::thread::spawn(move || {
             let came = post.send(&core, &draft);
-            let sent = came.is_ok();
             locked(&core.mail.outbox).ended(&draft.nonce, came, now_ms());
-            if sent {
+            if let Err(problem) = came {
+                core.mail_tell_failed(&draft, problem);
+            } else {
                 core.mail_drop_picked(&draft);
                 if let Some(reply) = draft.reply.as_ref().filter(|_| draft.archive) {
                     if let Some(undo) = core.mail_archive_answered(&reply.id) {
@@ -557,6 +558,25 @@ impl Core {
             }
             core.mail_outbox_told();
         });
+    }
+
+    /// A message that didn't go is told of, since the page it was written on may be long left:
+    /// whom it was for, never its subject. Not while Posta tells of nothing.
+    fn mail_tell_failed(&self, draft: &MailDraft, problem: Problem) {
+        if self.mail_settings().notify == MailNotify::Off {
+            return;
+        }
+        let Some(to) = draft.to.iter().chain(&draft.cc).chain(&draft.bcc).find(|to| !to.address.trim().is_empty()) else {
+            return;
+        };
+        let who = sender(to);
+        // One whose answer never came may have gone (`Problem::Timeout`).
+        let (title, body) = match problem {
+            Problem::Timeout => (t!("core.mail.unsure"), t!("core.mail.unsureBody", name = who)),
+            _ => (t!("core.mail.failed"), t!("core.mail.failedBody", name = who)),
+        };
+        let signal = crate::core::signals::Signal { kind: SignalKind::MailFailed, path: String::new(), name: t!("core.mail.posta"), detail: Some(who), agent: Agent::default() };
+        self.signal_mail_failed(signal, &draft.nonce, title, body);
     }
 
     /// The page's word when a quit is held (`mail_outbox_park`): every message that waits goes

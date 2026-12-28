@@ -5754,6 +5754,10 @@
   "core.mail.oauth.title": "Giriş tamamlandı",
   "core.mail.oauth.body": "Bu sekmeyi kapatıp Pitwall'a dönebilirsin.",
   "core.mail.posta": "Posta",
+  "core.mail.failed": "Postan gönderilemedi",
+  "core.mail.failedBody": "Alıcı: {name}. Posta sayfasında duruyor, oradan yeniden gönderebilirsin.",
+  "core.mail.unsure": "Postanın gittiği kesin değil",
+  "core.mail.unsureBody": "Alıcı: {name}. Yeniden göndermeden önce Gönderilenler'e bak.",
   "core.tray.mail": "{count} yeni posta",
   "mail.fresh": {
     "one": "{count} yeni posta",
@@ -5799,6 +5803,7 @@
     "one": "Konuşma bağları · {count}",
     "other": "Konuşma bağları · {count}"
   },
+  "mail.settings.removeWaits": "{name} kaldırılmadı, çünkü gönderilmeyi bekleyen bir posta Taslaklar'a konamadı. Posta sayfasında duruyor. Onu gönder ya da sil, sonra yeniden dene.",
   "mail.card.openMail": "Postayı aç",
   "mail.card.mailGone": "Posta artık hesabında değil.",
   "mail.quit.title": {
@@ -5858,6 +5863,7 @@
   "mail.menu.card": "Karta çevir…",
   "mail.menu.accountSettings": "Hesap ayarları…",
   "mail.read.unflag": "Bayrağı kaldır",
+  "mail.read.back": "Listeye dön",
   "mail.allRead.menu": "Tümünü okundu işaretle",
   "mail.allRead.button": "Tümünü okundu",
   "mail.bulk.count": {
@@ -5927,6 +5933,11 @@
   "mail.compose.hitCountIn": {
     "one": "{count} posta · {name}",
     "other": "{count} posta · {name}"
+  },
+  "mail.compose.filesLeft": "Ekler birlikte en fazla 25 MB olabilir, şunlar eklenmedi: {names}",
+  "mail.failedCount": {
+    "one": "{count} posta gönderilemedi",
+    "other": "{count} posta gönderilemedi"
   },
   "core.dialog.mailAttachmentsSaveAll": "Eklerin kaydedileceği klasörü seç",
   "settings.assistant": "Asistan",
@@ -6958,10 +6969,11 @@
     "one": "{count} sohbet mesajı",
     "other": "{count} sohbet mesajı"
   },
-  "missed.chatMessage": "Yeni sohbet mesajı",
+  "missed.chatMessage": "Yeni sohbet mesajı: {name}",
   "missed.chatAsked": "Claude {name} sohbetine yazmak istiyor",
   "missed.chatAsked.codex": "Codex {name} sohbetine yazmak istiyor",
   "missed.chatAsked.antigravity": "Antigravity {name} sohbetine yazmak istiyor",
+  "missed.mailFailed": "Posta gönderilemedi: {name}",
   "sound.event.chatMessage": "Yeni sohbet mesajı",
   "settings.assistant.reads.gchatHint": "Projelere bağladığın sohbetleri okur. Birine yazmadan önce sana sorar.",
   "settings.assistant.reads.gchatOff": "Google Chat, Ayarlar › Entegrasyonlar'da kapalı olduğu için Delta ondan bir şey okumaz.",

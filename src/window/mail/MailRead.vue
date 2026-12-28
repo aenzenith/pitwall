@@ -18,7 +18,7 @@ import { cardRequest } from "../../lib/panel";
 import { isMac, isWindows } from "../../lib/platform";
 import { projectAgent } from "../../lib/start";
 import { api, board, snapshot } from "../../lib/store";
-import type { Agent, Card, MailAddr, MailAttachment, MailBody, MailItem } from "../../lib/types";
+import type { Agent, Card, MailAddr, MailAttachment, MailBody, MailFolder, MailItem } from "../../lib/types";
 import MailAsk from "./MailAsk.vue";
 import MailCardDialog from "./MailCardDialog.vue";
 import MailFrame from "./MailFrame.vue";
@@ -35,6 +35,8 @@ const props = defineProps<{
   ask?: ReadAsk | null;
   /** The mail of the same sender the inbox holds, this one too: what a list left can archive. */
   sameSender?: string[];
+  /** The role of the folder it lies in: no way to move it where it is. */
+  here?: MailFolder["role"];
 }>();
 const emit = defineEmits<{
   archive: [id: string];
@@ -346,7 +348,7 @@ function earlierMenu(event: MouseEvent): void {
   menuUnder(event, entries);
 }
 
-const canArchive = computed(() => !!account.value?.roles.archive);
+const canArchive = computed(() => !!account.value?.roles.archive && props.here !== "archive" && props.here !== "all");
 const lost = computed(() => needsUser(account.value?.state));
 
 /* ---------- Remote pictures: asked about in the actions row, so nothing over the paper comes and goes ---------- */
@@ -626,7 +628,7 @@ watch(
       >
         <Icon name="archive" :size="15" />
       </button>
-      <button type="button" class="ib" data-h="btn" data-quiet :title="t('mail.read.trash')" :aria-label="t('mail.read.trash')" @click="emit('trash', item.id)">
+      <button v-if="here !== 'trash'" type="button" class="ib" data-h="btn" data-quiet :title="t('mail.read.trash')" :aria-label="t('mail.read.trash')" @click="emit('trash', item.id)">
         <Icon name="trash" :size="15" />
       </button>
       </span>

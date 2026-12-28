@@ -5586,6 +5586,10 @@
   "core.mail.oauth.title": "已登录",
   "core.mail.oauth.body": "你可以关闭此标签页并回到 Pitwall。",
   "core.mail.posta": "邮件",
+  "core.mail.failed": "邮件未能发送",
+  "core.mail.failedBody": "收件人：{name}。它还留在“邮件”页面，可以从那里重新发送。",
+  "core.mail.unsure": "邮件可能没有发出",
+  "core.mail.unsureBody": "收件人：{name}。重新发送前，请先查看“已发送”。",
   "core.tray.mail": "{count} 封新邮件",
   "mail.fresh": {
     "other": "{count} 封新邮件"
@@ -5620,6 +5624,7 @@
   "mail.settings.bonds": {
     "other": "对话关联 · {count}"
   },
+  "mail.settings.removeWaits": "{name} 未被删除，因为一封等待发送的邮件无法存入草稿箱。它还在“邮件”页面上，请先发送或删除，然后重试。",
   "mail.card.openMail": "打开邮件",
   "mail.card.mailGone": "这封邮件已不在它的账户里。",
   "mail.quit.title": {
@@ -5672,6 +5677,7 @@
   "mail.menu.card": "转为卡片…",
   "mail.menu.accountSettings": "账户设置…",
   "mail.read.unflag": "取消标记",
+  "mail.read.back": "返回列表",
   "mail.allRead.menu": "全部标为已读",
   "mail.allRead.button": "全部已读",
   "mail.bulk.count": {
@@ -5731,6 +5737,10 @@
   },
   "mail.compose.hitCountIn": {
     "other": "{count} 封邮件 · {name}"
+  },
+  "mail.compose.filesLeft": "附件合计不能超过 25 MB，以下文件未添加：{names}",
+  "mail.failedCount": {
+    "other": "{count} 封邮件未发送"
   },
   "core.dialog.mailAttachmentsSaveAll": "选择保存附件的文件夹",
   "settings.assistant": "助手",
@@ -6741,10 +6751,11 @@
   "popover.gchat": {
     "other": "{count} 条聊天消息"
   },
-  "missed.chatMessage": "新聊天消息",
+  "missed.chatMessage": "新聊天消息：{name}",
   "missed.chatAsked": "Claude 想给 {name} 发消息",
   "missed.chatAsked.codex": "Codex 想给 {name} 发消息",
   "missed.chatAsked.antigravity": "Antigravity 想给 {name} 发消息",
+  "missed.mailFailed": "邮件未发送：{name}",
   "sound.event.chatMessage": "新聊天消息",
   "settings.assistant.reads.gchatHint": "它读取你关联到项目的聊天。在聊天中发消息之前，它会先征求你的同意。",
   "settings.assistant.reads.gchatOff": "Google Chat 在 设置 › 集成 中已关闭，Delta 不会读取它的任何内容。",

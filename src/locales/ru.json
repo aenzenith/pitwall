@@ -6231,6 +6231,10 @@
   "core.mail.oauth.title": "Вход выполнен",
   "core.mail.oauth.body": "Можно закрыть эту вкладку и вернуться в Pitwall.",
   "core.mail.posta": "Почта",
+  "core.mail.failed": "Письмо не отправлено",
+  "core.mail.failedBody": "Кому: {name}. Оно ждёт на странице «Почта», оттуда его можно отправить снова.",
+  "core.mail.unsure": "Письмо, возможно, не отправлено",
+  "core.mail.unsureBody": "Кому: {name}. Загляните в «Отправленные», прежде чем отправлять снова.",
   "core.tray.mail": "Новых писем: {count}",
   "mail.fresh": {
     "one": "{count} новое письмо",
@@ -6298,6 +6302,7 @@
     "many": "Привязки переписок · {count}",
     "other": "Привязки переписок · {count}"
   },
+  "mail.settings.removeWaits": "{name}: аккаунт не удалён, потому что письмо, ждущее отправки, не удалось положить в черновики. Оно на странице «Почта». Отправьте или удалите его и попробуйте ещё раз.",
   "mail.card.openMail": "Открыть письмо",
   "mail.card.mailGone": "Письма больше нет в его ящике.",
   "mail.quit.title": {
@@ -6371,6 +6376,7 @@
   "mail.menu.card": "Сделать карточку…",
   "mail.menu.accountSettings": "Настройки аккаунта…",
   "mail.read.unflag": "Снять отметку",
+  "mail.read.back": "Назад к списку",
   "mail.allRead.menu": "Отметить все как прочитанные",
   "mail.allRead.button": "Все прочитаны",
   "mail.bulk.count": {
@@ -6460,6 +6466,13 @@
     "few": "{count} письма · {name}",
     "many": "{count} писем · {name}",
     "other": "{count} письма · {name}"
+  },
+  "mail.compose.filesLeft": "Вложения вместе не могут быть больше 25 МБ, эти файлы не добавлены: {names}",
+  "mail.failedCount": {
+    "one": "{count} письмо не отправлено",
+    "few": "{count} письма не отправлены",
+    "many": "{count} писем не отправлено",
+    "other": "{count} письма не отправлены"
   },
   "core.dialog.mailAttachmentsSaveAll": "Выберите папку для вложений",
   "settings.assistant": "Ассистент",
@@ -7554,10 +7567,11 @@
     "many": "{count} сообщений в чатах",
     "other": "{count} сообщения в чатах"
   },
-  "missed.chatMessage": "Новое сообщение в чате",
+  "missed.chatMessage": "Новое сообщение в чате: {name}",
   "missed.chatAsked": "Claude хочет написать в чат «{name}»",
   "missed.chatAsked.codex": "Codex хочет написать в чат «{name}»",
   "missed.chatAsked.antigravity": "Antigravity хочет написать в чат «{name}»",
+  "missed.mailFailed": "Письмо не отправлено: {name}",
   "sound.event.chatMessage": "Новое сообщение в чате",
   "settings.assistant.reads.gchatHint": "Он читает чаты, привязанные к проектам. Прежде чем написать в один из них, он всегда спрашивает.",
   "settings.assistant.reads.gchatOff": "Google Chat выключен в Настройках › Интеграции, поэтому Delta ничего из него не читает.",
