@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.54.0](https://github.com/aenzenith/pitwall/compare/v1.53.0...v1.54.0) (2026-12-28)
+
+
+### Features
+
+* **appearance:** the light theme picks its ground too ([e428e27](https://github.com/aenzenith/pitwall/commit/e428e27c11aed4d5a4cbb053f52d0e54e81f184b))
+* **mail:** a name of its own for what an account sends ([44d9d39](https://github.com/aenzenith/pitwall/commit/44d9d39de8c2683a362e1ccd0fc9aa39701c5c4b))
+
+
+### Bug Fixes
+
+* **agents:** a session idle for a day stays tied to its process ([6a9711d](https://github.com/aenzenith/pitwall/commit/6a9711d0582ac32f8d308af43bc5f081969c9571))
+* **board:** a card's images outlive a board that couldn't be written ([f5d1558](https://github.com/aenzenith/pitwall/commit/f5d1558f9f4e428a5beb8fdc2ba2e6c921729933))
+* **chat:** a picked agent, style and pictures hold ([8542bbc](https://github.com/aenzenith/pitwall/commit/8542bbc4153ed352b656731e9653e30d675f4f65))
+* **checkpoint:** runs that wait and projects not read have their groups ([e6f9519](https://github.com/aenzenith/pitwall/commit/e6f9519a8847b1caf09a5593ab76a5eba1e0219f))
+* **files:** the keyboard stays with the window it is in ([c736ee3](https://github.com/aenzenith/pitwall/commit/c736ee3e749c4dff682cead78b1939754331e798))
+* **fuel:** a refill on another day is told with its day ([8b4aada](https://github.com/aenzenith/pitwall/commit/8b4aada14c71fcd1ece7e967d9f0d4445c674483))
+* **google-chat:** older messages, drafts and what an agent sent hold ([70daf11](https://github.com/aenzenith/pitwall/commit/70daf11a051debcbd3f27f890edd077906e72317))
+* **input:** what is typed goes where it was meant ([3e4e2b5](https://github.com/aenzenith/pitwall/commit/3e4e2b557eec0db0290d3aa0e697c5cd230abd9b))
+* **laps:** a moment the user skipped stays skipped ([72c2d80](https://github.com/aenzenith/pitwall/commit/72c2d80eb7e058492055fbc6765cf08931255e94))
+* **mail:** a message that didn't go is told of ([213ccad](https://github.com/aenzenith/pitwall/commit/213ccade251be27a97b8976b0bba130f8a9782b3))
+* **settings:** a small file that can't be read is set aside ([2fc3772](https://github.com/aenzenith/pitwall/commit/2fc377260fcb564334e2a9a51bab7033683acbf4))
+* **waiting:** every surface counts the sessions that wait ([10a6c38](https://github.com/aenzenith/pitwall/commit/10a6c38d7c93e5e3d5ecc53f60e4497188708112))
+* **window:** the pages fit a narrow window ([324a2f3](https://github.com/aenzenith/pitwall/commit/324a2f320fc5c07e99eaf152be03aa35827f4b96))
+
+
+### Improvements
+
+* **radio:** the tools stand in groups in Settings ([18cec39](https://github.com/aenzenith/pitwall/commit/18cec398aa567c840cdc5c21fc9bcdad53d02454))
+* **ui:** the canvases are in the quick switcher ([c304e4e](https://github.com/aenzenith/pitwall/commit/c304e4ea818873cb54d98865d0cb91e226cac1e3))
+
 ## [1.53.0](https://github.com/aenzenith/pitwall/compare/v1.52.0...v1.53.0) (2026-12-27)
 
 
