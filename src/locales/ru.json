@@ -336,6 +336,7 @@
   "detail.claudeAsking.antigravity": "Antigravity задал вопрос",
   "detail.claudePermission.codex": "Codex просит разрешения",
   "detail.claudePermission.antigravity": "Antigravity просит разрешения",
+  "detail.portInvalid": "Введите порт от 1 до 65535 или оставьте поле пустым.",
   "terminal.panel": "Терминалы {name}",
   "terminal.projectLabel": "Терминалы {name} — выбрать проект",
   "terminal.tabs": "Терминалы",

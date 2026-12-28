@@ -312,6 +312,7 @@
   "detail.claudeAsking.antigravity": "Antigravity 提了一个问题",
   "detail.claudePermission.codex": "Codex 需要你授权",
   "detail.claudePermission.antigravity": "Antigravity 需要你授权",
+  "detail.portInvalid": "请输入 1 至 65535 之间的端口，或留空。",
   "terminal.panel": "{name} 的终端",
   "terminal.projectLabel": "{name} 的终端 — 选择项目",
   "terminal.tabs": "终端",

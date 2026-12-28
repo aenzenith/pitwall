@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
+import { createApp, h, nextTick, reactive } from "vue";
 
 import type { CanUseToolRequest, ChatAnswer, ChatPending } from "../../lib/chat/wire";
 import { useChatAsk } from "./askCall";
+import CallAsk from "./CallAsk.vue";
 
 // The terminals' side of the call listens to the core as it loads; a chat's card needs none of it.
 vi.mock("../../lib/terminals", () => ({}));
@@ -49,5 +51,74 @@ describe("a Codex chat's MCP approval in the call", () => {
     expect(ask.lead).toBe("Codex needs permission for prod__audit · delete");
     expect(ask.command).toBe('to: a@example.com\nbody: "one\\nto: b@example.com"');
     expect(call(request({ shown: [{ label: "Calendar", value: "primary" }] })).source.ask.value!.command).toBe("Calendar: primary");
+  });
+});
+
+/** What is typed as a form's own answer is what the agent gets, whole: sent half, or with a choice
+ * picked before it in its place, it can't be taken back. */
+describe("a form's own words in the call", () => {
+  const question = (text: string, labels: string[], multiSelect = false) => ({ question: text, header: text, multiSelect, options: labels.map((label) => ({ label, description: "" })) });
+  const mount = async (questions: unknown[]) => {
+    const answers: ChatAnswer[] = [];
+    const pending = reactive({ requestId: "r", request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input: { questions } } }) as unknown as ChatPending;
+    const source = useChatAsk({ pending: () => pending, path: () => "/p", answer: async (_, given) => void answers.push(given) });
+    const host = document.body.appendChild(document.createElement("div"));
+    createApp(() => {
+      const ask = source.ask.value;
+      return ask && h(CallAsk, { key: ask.id, ask, sent: source.sent.value, onPick: source.pick, onToggle: source.toggle, onSubmit: source.submit, onGo: source.go, onWords: source.words });
+    }).mount(host);
+    await nextTick();
+    const press = async (key: string) => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      await nextTick();
+      await nextTick();
+    };
+    const field = () => host.querySelector<HTMLInputElement>("input.words")!;
+    const type = async (text: string) => {
+      field().focus();
+      for (const letter of text) {
+        expect(document.activeElement).toBe(field());
+        field().value += letter;
+        field().dispatchEvent(new Event("input"));
+        await nextTick();
+        await nextTick();
+      }
+    };
+    const click = async (what: string) => {
+      host.querySelector<HTMLElement>(what)!.click();
+      await nextTick();
+      await nextTick();
+    };
+    const given = () => answers.map((each) => (each as unknown as { input: { answers: Record<string, string> } }).input.answers);
+    return { press, type, click, given, field };
+  };
+  const two = [question("DB?", ["Postgres", "MySQL"]), question("Queue?", ["Redis", "SQS"])];
+
+  it("keeps the keyboard in the field until they are whole", async () => {
+    const { press, type, click, given } = await mount(two);
+    await press("1");
+    await type("no queue this time, thanks");
+    await press("Enter");
+    expect(given()).toEqual([]);
+    expect(document.activeElement?.className).toContain("send");
+    await click("button.send");
+    expect(given()).toEqual([{ "DB?": "Postgres", "Queue?": "no queue this time, thanks" }]);
+  });
+
+  it("puts the last given in place of what was there, words or choice", async () => {
+    const { press, type, click, given } = await mount(two);
+    await press("1");
+    await press("1");
+    await type("Kafka it is");
+    await click("button.send");
+    expect(given()).toEqual([{ "DB?": "Postgres", "Queue?": "Kafka it is" }]);
+
+    const other = await mount(two);
+    await other.press("1");
+    await other.type("Kafka it is");
+    await other.click("[role=option]");
+    expect(other.field().value).toBe("");
+    await other.click("button.send");
+    expect(other.given()).toEqual([{ "DB?": "Postgres", "Queue?": "Redis" }]);
   });
 });

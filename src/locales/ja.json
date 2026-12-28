@@ -312,6 +312,7 @@
   "detail.claudeAsking.antigravity": "Antigravityから質問があります",
   "detail.claudePermission.codex": "Codexが許可を求めています",
   "detail.claudePermission.antigravity": "Antigravityが許可を求めています",
+  "detail.portInvalid": "1 から 65535 までのポートを入力するか、空のままにしてください。",
   "terminal.panel": "{name}のターミナル",
   "terminal.projectLabel": "{name}のターミナル — プロジェクトを選択",
   "terminal.tabs": "ターミナル",

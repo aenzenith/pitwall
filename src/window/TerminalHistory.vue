@@ -15,7 +15,7 @@ import { lift, liftAttr } from "../lib/hud/lift";
 import { t } from "../lib/i18n";
 import { useNativeMenu } from "../lib/nativeMenu";
 import { periodLabel } from "../lib/period";
-import { keys } from "../lib/platform";
+import { composing, keys } from "../lib/platform";
 import { originView, statusLine } from "../lib/sessions";
 import { markOpened } from "../lib/sessionsMeta";
 import { sessionsOpenInChat } from "../lib/terminalSettings";
@@ -362,6 +362,8 @@ function showPicked(): void {
 /** ↑/↓ move over the rows, ↵ brings the one picked (the first, with none) up; Esc empties the
  * search, then leaves: the overlay closes, the column hands the keyboard back to the terminal. */
 function onKey(event: KeyboardEvent): void {
+  // ↵ and Esc of an input method's own choices are its.
+  if (composing(event)) return;
   const list = items.value;
   const at = list.findIndex((item) => item.session.id === picked.value);
   switch (event.key) {

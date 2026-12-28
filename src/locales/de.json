@@ -320,6 +320,7 @@
   "detail.claudeAsking.antigravity": "Antigravity hat eine Frage gestellt",
   "detail.claudePermission.codex": "Codex braucht deine Erlaubnis",
   "detail.claudePermission.antigravity": "Antigravity braucht deine Erlaubnis",
+  "detail.portInvalid": "Gib einen Port von 1 bis 65535 ein oder lass das Feld leer.",
   "terminal.panel": "Terminals von {name}",
   "terminal.projectLabel": "Terminals von {name} – Projekt wählen",
   "terminal.tabs": "Terminals",

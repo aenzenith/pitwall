@@ -109,6 +109,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "What you type goes where you meant it",
+        "tr": "Yazdıkların doğru yere gidiyor",
+        "de": "Getipptes landet, wo es hingehört",
+        "es": "Lo que escribes va adonde querías",
+        "ru": "Набранное попадает куда нужно",
+        "ja": "入力した文字が思った場所に届きます",
+        "zh-Hans": "你打的字会送到该去的地方"
+      },
+      "body": {
+        "en": "Your own answer to a question is sent whole, and the terminal no longer takes the keyboard while you type elsewhere.",
+        "tr": "Bir soruya yazdığın yanıt eksiksiz gönderiliyor. Sen başka yerde yazarken terminal de artık klavyeyi kapmıyor.",
+        "de": "Deine eigene Antwort auf eine Frage geht vollständig hinaus, und das Terminal nimmt dir beim Tippen nicht mehr die Tastatur weg.",
+        "es": "Tu propia respuesta a una pregunta se envía entera, y la terminal ya no te quita el teclado mientras escribes en otro sitio.",
+        "ru": "Ваш собственный ответ на вопрос уходит целиком, а терминал больше не перехватывает клавиатуру, пока вы печатаете в другом месте.",
+        "ja": "質問に自分で書いた回答が最後まで送られ、ほかの場所で入力中にターミナルがキーボードを奪うこともなくなりました。",
+        "zh-Hans": "你自己写的回答会完整发出，你在别处打字时终端也不会再抢走键盘。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Mail tells you when a message didn't go",
         "tr": "Gidemeyen posta artık haber veriliyor",
         "de": "Mail meldet, wenn etwas nicht hinausging",

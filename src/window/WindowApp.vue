@@ -412,9 +412,15 @@ function offLine(key: string, team: Team): boolean {
   return key === dragged || drag.offset(key) !== drag.offset(headKey(team.id));
 }
 
-function selectProject(path: string): void {
+/** The project the user just picked, until the panel followed it: its terminal takes the keyboard.
+ * A selection that changed by itself (its row left the list) never moves the keyboard. */
+let pickedNow: string | null = null;
+
+function selectProject(path: string, byUser = true): void {
   selectedPath.value = path;
   selectedTeamId.value = null;
+  pickedNow = byUser ? path : null;
+  void nextTick(() => (pickedNow = null));
 }
 
 function select(path: string): void {
@@ -516,12 +522,12 @@ const panelShown = computed(() => panelHere.value && !panelElsewhere.value);
 const panelDocked = computed(() => panelShown.value && panelStand.value === "dock");
 
 // The list's selection is the panel's project, on the Projects page: picked there, its terminal
-// takes the keyboard (the panel open), as it always did; coming back to the page, the panel shows
-// it again without.
+// takes the keyboard (the panel open), as it always did; coming back to the page, or as the list
+// lets go of the row that was selected, the panel shows it without.
 watch(
   () => shown.value?.path,
   (path) => {
-    if (path && view.value === "projects") followProject(path, true);
+    if (path && view.value === "projects") followProject(path, pickedNow === path);
   },
   { immediate: true },
 );
@@ -1029,7 +1035,7 @@ watch(
     const path = panelPath.value;
     if (!path || !projects.value.some((p) => p.path === path)) return;
     showInList(path);
-    selectProject(path);
+    selectProject(path, false);
     void nextTick(() => lines().find((line) => line.dataset.path === path)?.scrollIntoView({ block: "nearest" }));
   },
 );

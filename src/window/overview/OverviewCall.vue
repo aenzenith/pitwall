@@ -507,7 +507,7 @@ watch([body, () => tab.value?.id ?? null, host], lendTab, { flush: "post" });
 let lapIn: HTMLElement | null = null;
 
 /** A lap's tab whose screen can't be read (or shows Claude's plan) into the body, the keyboard on
- * it. */
+ * it, but for one stepped to (`lendTab`). */
 function showLapTab(): void {
   const id = body.value === "terminal" && props.call.kind === "lap" && !leaving.value ? lapRun.tab : null;
   if (id === null || !dialog.value?.open || !host.value) {
@@ -515,7 +515,7 @@ function showLapTab(): void {
     return;
   }
   if (lapIn === host.value) return;
-  attach(id, host.value, true, !typingInAsk);
+  attach(id, host.value, true, !typingInAsk && !instant);
   typingInAsk = false;
   lapIn = host.value;
 }

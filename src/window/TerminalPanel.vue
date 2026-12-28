@@ -129,7 +129,7 @@ import { NO_SHELLS, shellIcon } from "../lib/shells";
 import { settingsAsked } from "../lib/projectSettings";
 import { partOf } from "../lib/agentParts";
 import { choiceAgent, projectChoiceOf } from "../lib/start";
-import { api, now, panelPlaces, rootPlace, sessions, snapshot, visible } from "../lib/store";
+import { api, now, panelPlace, panelPlaces, rootPlace, sessions, snapshot, visible } from "../lib/store";
 import { useHoverTip } from "../lib/hoverTip";
 import { distinctNames } from "../lib/tabs";
 import { tabStates } from "../lib/tabStates";
@@ -1261,6 +1261,8 @@ async function openTerminal(
   if (opening.value) return false;
   opening.value = true;
   openError.value = null;
+  // The project it was asked for in, whichever the panel shows by the time it opens.
+  const path = props.project.path;
   try {
     // A new terminal is meant to be seen, and its shell starts at the open panel's size.
     if (collapsed.value) {
@@ -1268,18 +1270,13 @@ async function openTerminal(
       await new Promise((resolve) => setTimeout(resolve, COLLAPSE_MS + 60));
     }
     const size = viewport.value && !panesOn.value && !where ? measure(viewport.value) : null;
-    const opened = await api.openTerminal(props.project.path, claude, size, start, shell, account, claude ? prompt : null, claude ? images : []);
+    const opened = await api.openTerminal(path, claude, size, start, shell, account, claude ? prompt : null, claude ? images : []);
     if (opened.kind !== "tab") {
       notice.value = opened.kind;
       return false;
     }
     const view = opened.view;
-    asked = view.id;
-    // The core lists a new terminal before it answers: one listed already is waited for no
-    // longer, and its pane goes as soon as it closes.
-    if (!terminals.value.some((term) => term.id === view.id)) fresh.add(view.id);
-    if (where || layout.value) placeTerminal(view.id, where ?? { kind: "auto" }, claude ? "claude" : "shell");
-    chooseTab(props.project.path, { kind: "terminal", id: view.id });
+    placeOpened(path, view.id, where, claude ? "claude" : "shell");
     if (prompt && !claude) void api.writeTerminal(view.id, `${prompt.replace(/\r?\n/g, "\r")}\r`).catch(() => undefined);
     return true;
   } catch (error) {
@@ -1305,13 +1302,14 @@ async function openChat(
 ): Promise<boolean> {
   if (opening.value) return false;
   opening.value = true;
+  const path = props.project.path;
   try {
     if (collapsed.value) {
       toggleCollapsed();
       await new Promise((resolve) => setTimeout(resolve, COLLAPSE_MS + 60));
     }
     const sent = typeof prompt === "string" ? { text: prompt, images: [], documents: [], priority: "next" as const, pasted: false } : prompt;
-    const opened = await startChat(props.project.path, { agent, start, prompt: sent, exact });
+    const opened = await startChat(path, { agent, start, prompt: sent, exact });
     if (!opened) return false;
     if (opened.kind !== "tab") {
       notice.value = opened.kind;
@@ -1319,10 +1317,7 @@ async function openChat(
     }
     const view = opened.view;
     if (later) handOff(view.id, later);
-    asked = view.id;
-    if (!terminals.value.some((term) => term.id === view.id)) fresh.add(view.id);
-    if (where || layout.value) placeTerminal(view.id, where ?? { kind: "auto" }, "chat");
-    chooseTab(props.project.path, { kind: "terminal", id: view.id });
+    placeOpened(path, view.id, where, "chat");
     return true;
   } finally {
     opening.value = false;
@@ -1500,15 +1495,12 @@ async function openAgentTab(agent: Agent, start: AgentStartChoice | null = null,
 async function openChatTab(agent: ChatAgent, start: AgentStartChoice | null, where: Place | null, account: string | null): Promise<void> {
   if (opening.value) return;
   opening.value = true;
+  const path = props.project.path;
   try {
     // The trust question (once per project) may come first; the tab is shown once it opens.
-    const opened = await startChat(props.project.path, { agent, start: partOf(agent).chatTakesStart ? start : null, account });
+    const opened = await startChat(path, { agent, start: partOf(agent).chatTakesStart ? start : null, account });
     if (opened?.kind !== "tab") return;
-    const id = opened.view.id;
-    asked = id;
-    if (!terminals.value.some((term) => term.id === id)) fresh.add(id);
-    if (where || layout.value) placeTerminal(id, where ?? { kind: "auto" }, "chat");
-    chooseTab(props.project.path, { kind: "terminal", id });
+    placeOpened(path, opened.view.id, where, "chat");
   } finally {
     opening.value = false;
   }
@@ -1518,6 +1510,18 @@ async function openChatTab(agent: ChatAgent, start: AgentStartChoice | null, whe
 
 /** Terminals just opened that the core's list doesn't show yet: their panes wait for them. */
 const fresh = new Set<number>();
+
+/** A tab that just opened for `path`, shown there: in its panes when it has them or a place was
+ * asked for. With another project in the panel by now (picked while it opened), it is that
+ * project's own tab all the same, and takes nothing here. */
+function placeOpened(path: string, id: number, where: Place | null, kind: PaneKind): void {
+  if (path === props.project.path) asked = id;
+  // The core lists a new terminal before it answers: one listed already is waited for no longer,
+  // and its pane goes as soon as it closes.
+  if (!panelPlace(path)?.terminals.some((term) => term.id === id)) fresh.add(id);
+  if (where || paneLayouts.value[path]) placeTerminal(id, where ?? { kind: "auto" }, kind, path);
+  chooseTab(path, { kind: "terminal", id });
+}
 
 /** The stage's width: the panel's, less its margins and the history beside it. */
 const stageWidth = computed(() => Math.max(0, panelWidth.value - (lead.value ? edge.value + leadRoom.value : edge.value) - (beside.value ? historyShown.value + 12 + edge.value : edge.value)));
@@ -1611,14 +1615,14 @@ function emptyPane(tree: PaneNode, focus: string): PaneLeaf | undefined {
  * empty pane, else beside the focused one, to the right, then below, else in its place, the one
  * there waiting). With one terminal at a time, a split makes panes of the one shown and the new one.
  */
-function placeTerminal(id: number, where: Place, kind: PaneKind = kindOfTerminal(id)): void {
-  const path = props.project.path;
-  const now = layout.value;
+function placeTerminal(id: number, where: Place, kind: PaneKind = kindOfTerminal(id), path = props.project.path): void {
+  const here = path === props.project.path;
+  const now = paneLayouts.value[path] ?? null;
   const added = leaf(id);
   if (!now) {
-    const shown = active.value;
-    if (where.kind !== "split" || !shown) return;
-    const first = leaf(shown.id);
+    const shown = here ? active.value?.id : shownIn(path, id);
+    if (where.kind !== "split" || shown === undefined) return;
+    const first = leaf(shown);
     setPanes(path, { tree: splitPane(first, first.key, where.dir, added, where.before), focus: added.key, zoom: null, rev: 0 });
     return;
   }
@@ -1626,13 +1630,15 @@ function placeTerminal(id: number, where: Place, kind: PaneKind = kindOfTerminal
   let focus = added.key;
   // With as many panes as there may be, a split asked for finds it a place as `auto` does.
   const more = canAddPane(now.tree);
-  if (where.kind === "split" && more) tree = splitPane(now.tree, where.key, where.dir, added, where.before);
-  else if (where.kind === "cell") {
+  // The pane asked for went while the terminal opened: it finds a place as `auto` does.
+  const there = where.kind !== "auto" && !!findLeaf(now.tree, where.key);
+  if (where.kind === "split" && there && more) tree = splitPane(now.tree, where.key, where.dir, added, where.before);
+  else if (where.kind === "cell" && there) {
     tree = setTerminal(now.tree, where.key, id);
     focus = where.key;
   } else {
     const empty = emptyPane(now.tree, now.focus);
-    const beside = (side: Side): boolean => more && panesAsIs() && canPlace(now.tree, now.focus, side, paneRoom.value, kind);
+    const beside = (side: Side): boolean => here && more && panesAsIs() && canPlace(now.tree, now.focus, side, paneRoom.value, kind);
     if (empty) {
       tree = setTerminal(now.tree, empty.key, id);
       focus = empty.key;
@@ -1645,6 +1651,18 @@ function placeTerminal(id: number, where: Place, kind: PaneKind = kindOfTerminal
   }
   setPanes(path, { ...now, tree, focus, zoom: null });
 }
+
+/** The terminal `path` shows one at a time, but for the new one `but`. */
+function shownIn(path: string, but: number): number | undefined {
+  const ids = (panelPlace(path)?.terminals ?? []).map((term) => term.id).filter((id) => id !== but);
+  const choice = chosenTab.value[path];
+  return choice?.kind === "terminal" && ids.includes(choice.id) ? choice.id : ids[ids.length - 1];
+}
+
+// One listed is waited for no longer, whichever project the panel shows: closed later, it is gone.
+watch(panelPlaces, (places) => {
+  if (fresh.size) for (const place of places) for (const term of place.terminals) fresh.delete(term.id);
+});
 
 /** An open terminal in no pane, brought into the pane `into` (its terminal, if it has one, then
  * waits). It takes the keyboard. */
@@ -2867,12 +2885,19 @@ function onTabKey(event: KeyboardEvent, id: number): void {
 /** The project the shown terminal was last worked out for. */
 let shownPath = "";
 
+/** The keyboard is in a text box that isn't one of the panel's terminals. */
+function typingElsewhere(): boolean {
+  const at = document.activeElement;
+  if (!at?.matches("input, textarea, select, [contenteditable='true']")) return false;
+  return !(at.classList.contains("xterm-helper-textarea") && panel.value?.contains(at));
+}
+
 // The shown terminal goes into the viewport; the others keep running out of sight. It takes the
 // keyboard, unless the arrows on the tabs are picking it, or the panel is collapsed: a terminal
 // out of sight leaves the keyboard where it is.
 watch(
   () => active.value?.id,
-  async (id) => {
+  async (id, was) => {
     const onTabs = stayOnTabs;
     stayOnTabs = false;
     const wanted = id !== undefined && asked === id;
@@ -2886,8 +2911,10 @@ watch(
     followedTab.value = null;
     await nextTick();
     // Another project's, or the tab a page follows to: without the keyboard, unless asked for (a
-    // project picked in the list). One shown in the place of a tab that closed takes it.
-    const quiet = !wanted && (moved ? !arrived : followed);
+    // project picked in the list). One shown in the place of a tab that closed takes it, but not
+    // from what is being typed in elsewhere: a tab closes by itself too.
+    const closed = was !== undefined && !terminals.value.some((term) => term.id === was);
+    const quiet = !wanted && (moved ? !arrived : followed || (closed && typingElsewhere()));
     showTab(id, moved ? "anew" : "glide");
     // With panes, every terminal stands in its own pane (TerminalPanes): only the keyboard moves.
     if (id !== undefined && panesOn.value) {

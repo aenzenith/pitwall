@@ -56,6 +56,8 @@ const portPlaceholder = computed(() => {
 
 /** Why the folder typed or picked can't be the one it runs in. */
 const folderError = ref<string | null>(null);
+/** The port typed is no port: nothing is saved until it is one, or empty. */
+const portBad = ref(false);
 /** The folder is being looked at, or picked. */
 const folderBusy = ref(false);
 
@@ -80,6 +82,10 @@ async function pickFolder(): Promise<void> {
  * anew is looked at first, and kept as written from the project's folder. */
 async function saveSettings(): Promise<void> {
   if (folderBusy.value) return;
+  const typedPort = port.value.trim();
+  const parsed = Number(typedPort);
+  portBad.value = typedPort !== "" && !(Number.isInteger(parsed) && parsed > 0 && parsed < 65536);
+  if (portBad.value) return;
   let kept = settings.value.folder;
   if (folder.value.trim() !== (kept ?? "")) {
     folderBusy.value = true;
@@ -92,13 +98,12 @@ async function saveSettings(): Promise<void> {
       folderBusy.value = false;
     }
   }
-  const parsed = Number(port.value);
   const server = {
     folder: kept,
     script: script.value.trim() || undefined,
     // A command left empty runs the script.
     serverCommand: runs.value === "command" ? command.value.trim() || undefined : undefined,
-    port: Number.isInteger(parsed) && parsed > 0 && parsed < 65536 ? parsed : undefined,
+    port: typedPort ? parsed : undefined,
     url: url.value.trim() || undefined,
   };
   void updateProjectSettings(props.project.path, (s) => ({ ...s, ...server }));
@@ -252,7 +257,10 @@ function setOpen(from: OpenFrom, value: string): void {
         <input id="project-command" v-model="command" class="mono" data-h="field" :placeholder="t('detail.commandPlaceholder')" spellcheck="false" autocomplete="off" />
         <p class="hint">{{ t("detail.commandHint") }} {{ t("detail.commandVsCode") }}</p>
       </div>
-      <label class="field">{{ t("detail.port") }} <input v-model="port" class="mono" data-h="field" inputmode="numeric" :placeholder="portPlaceholder" /></label>
+      <label class="field">
+        {{ t("detail.port") }} <input v-model="port" class="mono" data-h="field" inputmode="numeric" :placeholder="portPlaceholder" :aria-invalid="portBad" @input="portBad = false" />
+        <span v-if="portBad" class="error" role="alert">{{ t("detail.portInvalid") }}</span>
+      </label>
       <label class="field">{{ t("detail.address") }} <input v-model="url" class="mono" data-h="field" :placeholder="t('detail.addressPlaceholder')" spellcheck="false" /></label>
       <p class="hint">{{ t("detail.settingsHint") }}</p>
       <div class="form-actions">

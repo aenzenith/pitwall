@@ -29,6 +29,11 @@ const at = ref(Math.max(0, Math.min(props.ask.start, props.ask.rows.length - 1))
 /** The words of the row that takes them, and which row's field is open (a "tell" opens when picked). */
 const words = ref(props.ask.draft);
 watch(words, (text) => emit("words", text));
+// A choice picked in place of the words typed takes them out of the field too: what shows is what goes.
+watch(
+  () => props.ask.draft,
+  (text) => (words.value = text),
+);
 const sendButton = ref<HTMLButtonElement | null>(null);
 const telling = ref<string | null>(null);
 const fields = ref<HTMLInputElement[]>([]);
@@ -64,10 +69,13 @@ function focusStart(): void {
 }
 
 onMounted(focusStart);
+// The answer that completes a form takes the keyboard to its send button, but never out of a field
+// being typed in (its first letter completes it: the rest would press the button, or walk to
+// another call), nor off a multiple choice's boxes (Space would send where it ticked).
 watch(
   () => props.ask.ready,
   (ready) => {
-    if (ready && props.ask.tabs) focusStart();
+    if (ready && props.ask.tabs && !props.ask.multi && !root.value?.querySelector("input:focus")) focusStart();
   },
 );
 
@@ -101,7 +109,11 @@ function send(row: AskRow): void {
   if (onward()) return;
   if (props.ask.multi) emit("submit", words.value);
   else if (row.input === "free" && !words.value.trim()) return;
-  else emit("pick", row, words.value);
+  else {
+    emit("pick", row, words.value);
+    // A form complete with these words: on to its send button, as with a choice.
+    if (props.ask.tabs) void nextTick(() => props.ask.ready && focusStart());
+  }
 }
 
 function move(delta: number): void {

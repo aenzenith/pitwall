@@ -924,7 +924,7 @@ function showCard(): void {
 /** The talk follows its end while it is there. */
 const body = ref<HTMLElement | null>(null);
 watch(
-  () => [rows.value.length, rows.value[rows.value.length - 1]?.kind === "say" ? (rows.value[rows.value.length - 1] as { text: string }).text.length : 0, !!proposal.value, talkShown.value],
+  () => [rows.value.length, rows.value[rows.value.length - 1]?.kind === "say" ? (rows.value[rows.value.length - 1] as { text: string }).text.length : 0, !!proposal.value, failed.value, talkShown.value],
   async () => {
     await nextTick();
     const el = body.value;
@@ -1362,7 +1362,7 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
           :tabindex="firstAttachment.kind === 'image' ? 0 : undefined"
           :title="attachmentsTitle"
           @click.stop="showFieldShot"
-          @keydown.enter.prevent="showFieldShot"
+          @keydown.enter.self.prevent="showFieldShot"
         >
           <img v-if="firstAttachment.kind === 'image'" class="att-thumb" :src="`data:${firstAttachment.mediaType};base64,${firstAttachment.data}`" alt="" draggable="false" />
           <Icon v-else :name="firstAttachment.kind === 'pdf' ? 'file' : 'list'" :size="13" class="att-ic" />

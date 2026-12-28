@@ -372,8 +372,12 @@ export function useChatAsk(asked: { pending: () => ChatPending | null; path: () 
     if (to >= 0 && to < questions.value.length) tab.value = to;
   }
 
+  /** Words typed for a single choice take the place of the choice picked before them (its mark goes
+   * too): what shows in the field is what goes. */
   function words(text: string): void {
-    if (request.value?.tool_name === "AskUserQuestion") drafts[tab.value] = text;
+    if (request.value?.tool_name !== "AskUserQuestion") return;
+    drafts[tab.value] = text;
+    if (text.trim() && !questions.value[tab.value]?.multi) picks[tab.value] = [];
   }
 
   function esc(): void {
@@ -422,6 +426,8 @@ export function useScreenAsk(asked: {
   /** Sent from here (a multiple choice's Submit, a form's send): its review is confirmed as it
    * comes up. A form that reaches its review by its last answer shows it, its send button on. */
   let submitted = 0;
+  /** The words in the dialog's own-answer field, not in the tab yet, and the dialog they are for. */
+  let typing = { ask: "", text: "" };
   let stop: (() => void) | null = null;
   let frame = 0;
   let readTimer: number | undefined;
@@ -587,11 +593,27 @@ export function useScreenAsk(asked: {
     if (own && !sent.value) write(keysFor.pick(own));
   }
 
+  /** A form left or sent with words typed and no Return yet: they are that question's answer first, as
+   * Return gives them, or the choice picked there before would go in their place. */
+  function giveTyped(): boolean {
+    const shown = ask.value;
+    const free = shown?.rows.find((row) => row.input === "free");
+    if (!shown?.tabs || !free || sent.value || typing.ask !== shown.id || !typing.text.trim()) return false;
+    const { text } = typing;
+    typing = { ask: "", text: "" };
+    pick(free, text);
+    return true;
+  }
+
+  function words(text: string): void {
+    typing = { ask: ask.value?.id ?? "", text };
+  }
+
   /** A multiple choice from its Submit line; a form from its Submit tab (its review: "Submit
    * answers", its first choice). The review that comes up is confirmed. */
   function submit(): void {
     const s = screen.value;
-    if (!s || sent.value) return;
+    if (!s || sent.value || giveTyped()) return;
     answering();
     if (s.tabs.length && s.review) return write(keysFor.pick(s.rows[0]));
     submitted = Date.now();
@@ -600,6 +622,7 @@ export function useScreenAsk(asked: {
 
   function go(to: number): void {
     const s = screen.value;
+    if (giveTyped()) return;
     if (s && !sent.value && to !== s.tab && to >= 0 && to <= s.tabs.length) write(keysFor.tab(s, to));
   }
 
@@ -609,5 +632,5 @@ export function useScreenAsk(asked: {
     write(keysFor.esc);
   }
 
-  return { ask, pick, toggle, submit, esc, go, words: () => undefined, sent, lost, taken };
+  return { ask, pick, toggle, submit, esc, go, words, sent, lost, taken };
 }

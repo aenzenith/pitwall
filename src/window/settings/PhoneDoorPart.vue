@@ -69,9 +69,12 @@ function check(key: "on" | "lan" | "tailscale" | "shells", event: Event): void {
   const next = input.checked; input.checked = door.value[key];
   void save({ [key]: next });
 }
+/** The port as it is typed: the status read every second redraws the part, and would put the saved
+ * one back in the field. */
+const typedPort = ref<string | null>(null);
 function port(event: Event): void {
   const input = event.target as HTMLInputElement;
-  const next = Number(input.value); input.value = String(door.value.port);
+  const next = Number(input.value); typedPort.value = null;
   void save({ port: next });
 }
 async function confirm(): Promise<void> {
@@ -95,7 +98,7 @@ function wakeLine(device: PhoneStatus["devices"][number]): string {
   return boxes.map(word => t(`phoneDoor.box.${word}`)).join(" · ");
 }
 function seen(at: number | null): string {
-  return at === null ? t("phoneDoor.never") : new Date(at).toLocaleString(snapshot.value?.language ?? "en");
+  return at === null ? t("phoneDoor.never") : new Date(at).toLocaleString(snapshot.value?.language ?? "en", { dateStyle: "medium", timeStyle: "short" });
 }
 </script>
 <template>
@@ -116,7 +119,7 @@ function seen(at: number | null): string {
       </label>
       <div class="row">
         <span id="ph-port" class="name"><span>{{ t("phoneDoor.port") }}</span></span>
-        <input data-h="field" class="num" type="number" min="1024" max="65535" aria-labelledby="ph-port" :value="door.port" :disabled="busy" @change="port" />
+        <input data-h="field" class="num" type="number" min="1024" max="65535" aria-labelledby="ph-port" :value="typedPort ?? door.port" :disabled="busy" @input="typedPort = ($event.target as HTMLInputElement).value" @change="port" @blur="typedPort = null" />
       </div>
       <label data-h="row" class="row">
         <input type="checkbox" data-h="check" :checked="door.shells" :disabled="busy" @change="check('shells', $event)" />

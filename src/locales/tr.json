@@ -318,6 +318,7 @@
   "detail.claudeAsking.antigravity": "Antigravity bir soru sordu",
   "detail.claudePermission.codex": "Codex izin istiyor",
   "detail.claudePermission.antigravity": "Antigravity izin istiyor",
+  "detail.portInvalid": "1 ile 65535 arasında bir port yaz ya da alanı boş bırak.",
   "terminal.panel": "{name} terminalleri",
   "terminal.projectLabel": "{name} terminalleri — proje seç",
   "terminal.tabs": "Terminaller",

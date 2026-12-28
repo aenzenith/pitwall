@@ -148,13 +148,19 @@ function readTime(text: string): string | null {
 }
 
 const briefBad = ref(false);
+/** The time as it is typed: a snapshot meanwhile redraws the part, and would put the saved one back
+ * in the field. One that is no time stays as typed, to be put right. */
+const typedAt = ref<string | null>(null);
+
+function leaveBriefAt(): void {
+  if (!briefBad.value) typedAt.value = null;
+}
 
 function setBriefAt(event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const at = readTime(input.value);
+  const at = readTime((event.target as HTMLInputElement).value);
   briefBad.value = at === null;
   if (at === null) return;
-  input.value = at;
+  typedAt.value = at;
   if (at !== sent.value.brief.at) void put({ brief: { at } });
 }
 
@@ -311,7 +317,7 @@ const voiceValue = computed<VoiceSettingsValue>(() => ({
             <span id="as-brief-at">{{ t("settings.assistant.brief.at") }}</span>
             <small :class="{ bad: briefBad }">{{ briefBad ? t("laps.when.badTime") : t("settings.assistant.brief.atHint") }}</small>
           </span>
-          <input data-h="field" class="time num" maxlength="5" :value="saved.brief.at" aria-labelledby="as-brief-at" @change="setBriefAt" />
+          <input data-h="field" class="time num" maxlength="5" :value="typedAt ?? sent.brief.at" aria-labelledby="as-brief-at" @input="typedAt = ($event.target as HTMLInputElement).value" @change="setBriefAt" @blur="leaveBriefAt" />
         </div>
       </div>
 

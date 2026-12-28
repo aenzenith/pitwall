@@ -325,6 +325,7 @@
   "detail.claudeAsking.antigravity": "Antigravity hizo una pregunta",
   "detail.claudePermission.codex": "Codex necesita tu permiso",
   "detail.claudePermission.antigravity": "Antigravity necesita tu permiso",
+  "detail.portInvalid": "Escribe un puerto entre 1 y 65535 o deja el campo vacío.",
   "terminal.panel": "Terminales de {name}",
   "terminal.projectLabel": "Terminales de {name}: elegir un proyecto",
   "terminal.tabs": "Terminales",
