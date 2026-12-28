@@ -6655,6 +6655,7 @@
   "gchat.talk.offline": "Google can't be reached. What you send waits until it can.",
   "gchat.talk.offRecord": "History is off: messages here disappear after 24 hours.",
   "gchat.talk.notHere": "That message can't be found in this chat.",
+  "gchat.talk.refused": "Google is turning Pitwall away, so no new messages come in.",
   "gchat.thread.title": "Thread",
   "gchat.thread.count": {
     "one": "{count} reply",
@@ -6738,6 +6739,8 @@
   "gchat.box.quoting": "Quoting {name}",
   "gchat.box.drop": "Drop to attach",
   "gchat.box.dropFile": "Take {name} off",
+  "gchat.box.forwarding": "Forwarding",
+  "gchat.box.left": "Not added: {names}. Files may be too big or unreadable.",
   "gchat.insert.project": "Project",
   "gchat.insert.findCard": "Find a card",
   "gchat.insert.findCommit": "Find a commit",

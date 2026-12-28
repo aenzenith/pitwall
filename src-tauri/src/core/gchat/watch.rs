@@ -135,7 +135,7 @@ impl Core {
     }
 
     /// Nothing more is asked in this round: the account moved, or Google wants a rest.
-    fn gchat_resting(&self, turn: u64) -> bool {
+    pub(super) fn gchat_resting(&self, turn: u64) -> bool {
         turn != self.gchat_turn() || locked(&self.gchat.state).rest_until.is_some_and(|until| Instant::now() < until)
     }
 

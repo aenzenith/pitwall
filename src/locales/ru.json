@@ -7183,6 +7183,7 @@
   "gchat.talk.offline": "Нет связи с Google. Ваши сообщения уйдут, когда она появится.",
   "gchat.talk.offRecord": "История отключена: сообщения здесь исчезают через 24 часа.",
   "gchat.talk.notHere": "Этого сообщения в чате не нашлось.",
+  "gchat.talk.refused": "Google не пускает Pitwall, поэтому новые сообщения не приходят.",
   "gchat.thread.title": "Цепочка",
   "gchat.thread.count": {
     "one": "{count} ответ",
@@ -7272,6 +7273,8 @@
   "gchat.box.quoting": "Цитата: {name}",
   "gchat.box.drop": "Отпустите, чтобы прикрепить",
   "gchat.box.dropFile": "Убрать {name}",
+  "gchat.box.forwarding": "Пересылаемое сообщение",
+  "gchat.box.left": "Не добавлено: {names}. Возможно, файл слишком большой или его не удалось прочитать.",
   "gchat.insert.project": "Проект",
   "gchat.insert.findCard": "Найти карточку",
   "gchat.insert.findCommit": "Найти коммит",

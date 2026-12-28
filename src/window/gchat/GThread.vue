@@ -5,11 +5,12 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { PaneActs } from "../../lib/gchat/acts";
-import { me, meet, moved, outbox, problemOf, problemText, rowOf, windowFocused } from "../../lib/gchat/store";
+import { boxOf, me, meet, moved, outbox, problemOf, problemText, rowOf, windowFocused } from "../../lib/gchat/store";
 import { lastOf } from "../../lib/gchat/text";
 import { t } from "../../lib/i18n";
 import { api } from "../../lib/store";
 import type { GChatMsg, GChatProblem } from "../../lib/types";
+import GAsked from "./GAsked.vue";
 import GComposer from "./GComposer.vue";
 import GMessage from "./GMessage.vue";
 import GSending from "./GSending.vue";
@@ -75,11 +76,12 @@ watch(
 );
 onBeforeUnmount(() => clearTimeout(timer));
 
-const acts: PaneActs = {
+const acts = computed<PaneActs>(() => ({
   quote: (msg) => composer.value?.quote(msg),
   edit: (msg) => composer.value?.edit(msg),
-  draft: () => composer.value?.draft(),
-};
+  // A draft would take the edited message's place.
+  draft: boxOf(props.space, props.thread).edit ? undefined : () => composer.value?.draft(),
+}));
 function editLast(): void {
   const own = lastOf((msgs.value ?? []).filter((msg) => msg.mine && msg.user === me.value && !msg.deleted && msg.text));
   if (own) composer.value?.edit(own);
@@ -106,6 +108,7 @@ function jump(name: string): void {
       </template>
       <GSending v-for="each in waiting" :key="each.id" :out="each" small />
     </div></div>
+    <GAsked :space="space" />
     <GComposer ref="composer" :key="thread" :space="space" :thread="thread" :hint="t('gchat.thread.hint')" small @edit-last="editLast" />
   </section>
 </template>

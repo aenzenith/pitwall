@@ -1498,8 +1498,10 @@ export type GChatTalk = { space: string; msgs: GChatMsg[]; end: boolean; readAt:
 export type GChatFoundOne = { space: string; title: string; msg: GChatMsg };
 export type GChatFound = { found: GChatFoundOne[]; next?: string; people: GChatPeople };
 export type GChatHeld = { token: string; name: string; kind: string; size: number };
+/** What was taken of the files picked, and the names of those that weren't (too big, unreadable). */
+export type GChatTaken = { held: GChatHeld[]; left: string[] };
 export type GChatCompose = { id: string; space: string; thread?: string; text: string; files: string[]; quote?: string; forward?: boolean };
-export type GChatOut = { id: string; space: string; thread?: string; text: string; files: string[]; at: number; state: "waiting" | "sending" | "failed"; problem?: GChatProblem; agent?: Agent };
+export type GChatOut = { id: string; space: string; thread?: string; text: string; files: string[]; /** What it quotes; of a forward, `from` too. */ quote?: GChatQuote; at: number; state: "waiting" | "sending" | "failed"; problem?: GChatProblem; agent?: Agent };
 export type GChatMember = { member: string; person: GChatPerson; role: "owner" | "manager" | "member"; invited: boolean; group: boolean; outside: boolean };
 export type GChatInfo = {
   space: string;

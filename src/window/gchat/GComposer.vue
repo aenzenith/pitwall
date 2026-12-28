@@ -61,7 +61,7 @@ function shut(): void {
 const MOST = 32_000;
 const bytes = computed(() => new TextEncoder().encode(box.value.text).length);
 const tooLong = computed(() => bytes.value > MOST);
-const can = computed(() => !tooLong.value && !taking.value && (!!box.value.text.trim() || (!!box.value.files.length && !box.value.edit)));
+const can = computed(() => !tooLong.value && !taking.value && (!!box.value.text.trim() || (!box.value.edit && (!!box.value.files.length || (box.value.forward && !!box.value.quote)))));
 
 /* ---------- names and emojis as they are typed ---------- */
 
@@ -82,7 +82,9 @@ watch(
 const typed = ref("");
 const cut = ref(0);
 const at = ref(0);
+/** Those not in the space yet, and the word they were found for. */
 const others = ref<GChatPerson[]>([]);
+let othersFor = "";
 let othersTimer: ReturnType<typeof setTimeout> | undefined;
 let othersAsk = 0;
 
@@ -100,7 +102,8 @@ const picks = computed<Pick[]>(() => {
     const out: Pick[] = (there.value ?? []).filter((person) => fits(person, word)).slice(0, 7).map((person) => ({ key: person.user, person, label: person.name, note: person.app ? t("gchat.msg.app") : undefined }));
     if (many.value && (!word || "all".startsWith(word))) out.push({ key: EVERYONE, everyone: true, label: "@all", note: t("gchat.box.everyone") });
     const inside = new Set((there.value ?? []).map((person) => person.user));
-    for (const person of others.value) if (!inside.has(person.user)) out.push({ key: person.user, person, add: true, label: person.name || (person.email ?? ""), note: t("gchat.box.addToSpace") });
+    // Found for a word typed on since: only who fits what stands there now, since a pick adds them.
+    for (const person of others.value) if (!inside.has(person.user) && (othersFor === typed.value || fits(person, word))) out.push({ key: person.user, person, add: true, label: person.name || (person.email ?? ""), note: t("gchat.box.addToSpace") });
     return out;
   }
   if (open.value === "words") return searchEmojis(typed.value).slice(0, 8).map(([emoji, name]) => ({ key: emoji, emoji, label: name }));
@@ -127,13 +130,21 @@ function onCaret(): void {
   open.value = name ? "names" : "words";
   anchor.value = root.value;
   clearTimeout(othersTimer);
-  others.value = name && word.length < 2 ? [] : others.value;
-  if (name && word.length >= 2 && row.value?.kind === "space") {
-    const mine = ++othersAsk;
-    othersTimer = setTimeout(() => {
-      void api.gchatPeople(word).then((list) => mine === othersAsk && (others.value = list.filter((person) => !person.app).slice(0, 4)), () => undefined);
-    }, 260);
+  const mine = ++othersAsk;
+  if (!name || word.length < 2 || row.value?.kind !== "space") {
+    others.value = [];
+    return;
   }
+  othersTimer = setTimeout(() => {
+    void api.gchatPeople(word).then((list) => mine === othersAsk && came(word, list), () => mine === othersAsk && came(word, []));
+  }, 260);
+}
+function came(word: string, list: GChatPerson[]): void {
+  const on = picks.value[at.value]?.key;
+  othersFor = word;
+  others.value = list.filter((person) => !person.app).slice(0, 4);
+  // The row Return would take stays the one it was.
+  at.value = Math.max(0, picks.value.findIndex((pick) => pick.key === on));
 }
 
 async function take(pick: Pick | undefined): Promise<void> {
@@ -186,7 +197,7 @@ function heard(event: KeyboardEvent): boolean {
   if (event.key === "Escape") {
     if (open.value) open.value = null;
     else if (box.value.edit) leaveEdit();
-    else if (box.value.quote) box.value.quote = null;
+    else if (box.value.quote) dropQuote();
     else return false;
     return own();
   }
@@ -204,32 +215,45 @@ async function send(): Promise<void> {
   if (!can.value || saving.value) return;
   const held = box.value;
   if (held.edit) {
-    if (held.text.trim() === held.edit.text.trim()) return leaveEdit();
+    const { name } = held.edit;
+    const { text } = held;
+    if (text.trim() === held.edit.text.trim()) return leaveEdit();
     saving.value = true;
-    if (await tried(() => api.gchatEdit(held.edit?.name ?? "", held.text))) leaveEdit();
+    const went = await tried(() => api.gchatEdit(name, text));
     saving.value = false;
+    if (!went || held.edit?.name !== name) return;
+    if (held.text === text) leaveEdit();
+    // Typed on while it was saved: that isn't saved yet.
+    else held.edit = { ...held.edit, text };
     return;
   }
-  const was = { text: held.text, files: held.files, quote: held.quote };
-  Object.assign(held, { text: "", files: [], quote: null });
+  const was = { text: held.text, files: held.files, quote: held.quote, forward: held.forward };
+  Object.assign(held, { text: "", files: [], quote: null, forward: false });
   open.value = null;
   emit("sent");
   try {
-    await api.gchatSend({ id: crypto.randomUUID(), space: props.space, ...(props.thread ? { thread: props.thread } : {}), text: was.text, files: was.files.map((file) => file.token), ...(was.quote ? { quote: was.quote.name } : {}) });
+    await api.gchatSend({ id: crypto.randomUUID(), space: props.space, ...(props.thread ? { thread: props.thread } : {}), text: was.text, files: was.files.map((file) => file.token), ...(was.quote ? { quote: was.quote.name, forward: was.forward } : {}) });
   } catch (error) {
     // What was typed meanwhile stays under what comes back.
     held.text = [was.text, held.text].filter(Boolean).join("\n\n");
     held.files = [...was.files, ...held.files];
-    held.quote ??= was.quote;
+    if (was.quote && (was.forward || !held.quote)) Object.assign(held, { quote: was.quote, forward: was.forward });
     say(problemText(problemOf(error)));
   }
 }
 
+/** What was written before comes back, once: an edit being saved is left by its own end. */
 function leaveEdit(): void {
+  if (!box.value.edit || saving.value) return;
   box.value.edit = null;
   box.value.text = box.value.before;
   box.value.before = "";
   void nextTick(() => editor.value?.focus());
+}
+
+function dropQuote(): void {
+  box.value.quote = null;
+  box.value.forward = false;
 }
 
 /* ---------- files ---------- */
@@ -251,15 +275,24 @@ watch(
   { immediate: true },
 );
 async function pickFiles(): Promise<void> {
-  await tried(async () => hold(await api.gchatAttachPick()));
+  await tried(async () => {
+    const { held, left } = await api.gchatAttachPick();
+    hold(held);
+    tellLeft(left);
+  });
   editor.value?.focus();
+}
+/** The files that weren't taken, by their names. */
+function tellLeft(names: string[]): void {
+  if (names.length) say(t("gchat.box.left", { names: names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "") }));
 }
 const TOO_BIG = 200 * 1024 * 1024;
 async function takeFiles(files: File[]): Promise<void> {
   if (box.value.edit) return;
+  const left: string[] = [];
   for (const file of files) {
     if (file.size > TOO_BIG) {
-      say(problemText("tooBig"));
+      left.push(file.name);
       continue;
     }
     taking.value += 1;
@@ -272,11 +305,13 @@ async function takeFiles(files: File[]): Promise<void> {
       });
       hold([await api.gchatAttachBytes(file.name || "image.png", data)]);
     } catch (error) {
-      say(problemText(problemOf(error)));
+      if (problemOf(error) === "tooBig") left.push(file.name);
+      else say(problemText(problemOf(error)));
     } finally {
       taking.value -= 1;
     }
   }
+  tellLeft(left);
 }
 function dropFile(file: GChatHeld): void {
   box.value.files = box.value.files.filter((each) => each.token !== file.token);
@@ -370,6 +405,8 @@ const agent = computed<Agent>(() => {
   return draftPath.value && list.includes(own) ? own : (list[0] ?? "claude");
 });
 function openDraft(event?: Event): void {
+  // It would take the place of the message being edited.
+  if (box.value.edit) return;
   draftPath.value = projectOf(props.space)?.path ?? "";
   toggle("draft", event);
 }
@@ -377,12 +414,18 @@ async function draft(): Promise<void> {
   if (drafting.value) return;
   drafting.value = true;
   const held = box.value;
-  const before = held.text;
+  // An edit begun meanwhile keeps its words: the draft goes to what waits aside.
+  const put = (text: string): string => {
+    const at = held.edit ? "before" : "text";
+    const was = held[at];
+    held[at] = text;
+    return was;
+  };
   try {
     const text = await api.gchatDraft(props.space, props.thread ?? null, draftPath.value || null, words.value.trim());
-    held.text = text;
+    const before = put(text);
     words.value = "";
-    if (before.trim()) say(t("gchat.draft.placed"), { label: t("gchat.draft.back"), run: () => (held.text = before) });
+    if (before.trim()) say(t("gchat.draft.placed"), { label: t("gchat.draft.back"), run: () => void put(before) });
     if (box.value === held) shut();
   } catch (error) {
     const problem = problemOf(error);
@@ -432,9 +475,11 @@ defineExpose({
   focus: start,
   quote(msg: GChatMsg): void {
     box.value.quote = msg;
+    box.value.forward = false;
     start();
   },
   edit(msg: GChatMsg): void {
+    if (saving.value) return;
     if (!box.value.edit) box.value.before = box.value.text;
     box.value.edit = msg;
     box.value.text = msg.text;
@@ -456,9 +501,9 @@ const drawn = (markdown: string): string => boxHtml(markdown, namingOf(box.value
     <VoiceModelCard v-if="voiceCard" :card="voiceCard" class="vc" />
     <div ref="frame" class="box" data-h="pane" data-plain data-cut="7 7 7 7">
       <div v-if="box.edit || box.quote" class="on">
-        <Icon :name="box.edit ? 'pencil' : 'quote'" :size="12" />
-        <span class="ot"><b>{{ box.edit ? t("gchat.box.editing") : t("gchat.box.quoting", { name: nameOf(box.quote?.user ?? "") }) }}</b><span v-if="box.quote && !box.edit">{{ lineOf(box.quote) }}</span></span>
-        <button type="button" class="ib" data-h="btn" data-quiet :title="t('common.cancel')" :aria-label="t('common.cancel')" @click="box.edit ? leaveEdit() : (box.quote = null)"><Icon name="close" :size="11" /></button>
+        <Icon :name="box.edit ? 'pencil' : box.forward ? 'forward' : 'quote'" :size="12" />
+        <span class="ot"><b>{{ box.edit ? t("gchat.box.editing") : box.forward ? t("gchat.box.forwarding") : t("gchat.box.quoting", { name: nameOf(box.quote?.user ?? "") }) }}</b><span v-if="box.quote && !box.edit">{{ lineOf(box.quote) }}</span></span>
+        <button type="button" class="ib" data-h="btn" data-quiet :title="t('common.cancel')" :aria-label="t('common.cancel')" :disabled="saving" @click="box.edit ? leaveEdit() : dropQuote()"><Icon name="close" :size="11" /></button>
       </div>
       <div v-if="(box.files.length && !box.edit) || taking" class="atts">
         <span v-for="file in box.files" :key="file.token" class="chip" data-h="card" data-cut="4">

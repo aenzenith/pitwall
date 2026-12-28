@@ -8,12 +8,13 @@ import ContextMenu from "../../components/ContextMenu.vue";
 import Icon from "../../components/Icon.vue";
 import KitSelect from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
-import { lineOf, me, meet, moved, nameOf, openInGoogle, personOf, problemOf, problemText, rowOf, say, sheet, side, tried, view } from "../../lib/gchat/store";
+import { infoWords, lineOf, me, meet, moved, nameOf, openInGoogle, personOf, problemOf, problemText, rowOf, say, sheet, side, tried, view } from "../../lib/gchat/store";
 import { askLeave, defaultSection, moveTo, newSection, sectionTitle, setTell, tellsFor } from "../../lib/gchat/rows";
 import { t } from "../../lib/i18n";
 import { shortWhen } from "../../lib/mail";
 import { api, now, snapshot } from "../../lib/store";
 import type { GChatFoundOne, GChatInfo, GChatMember, GChatMsg, GChatPerson, GChatProblem, GChatRight } from "../../lib/types";
+import GAsked from "./GAsked.vue";
 import GAva from "./GAva.vue";
 import GEmoji from "./GEmoji.vue";
 import GPeople from "./GPeople.vue";
@@ -42,13 +43,13 @@ type Tab = "people" | "pins" | "files" | "links";
 const tab = ref<Tab>("people");
 
 /** Something changed in Google Chat: the pane takes what came back. */
-async function change(act: () => Promise<GChatInfo>): Promise<void> {
+async function take(act: () => Promise<GChatInfo>): Promise<void> {
   const space = props.space;
-  await tried(async () => {
-    const came = await act();
-    if (space === props.space) info.value = came;
-  });
+  const came = await act();
+  if (space === props.space) info.value = came;
 }
+/** The same, saying why when it didn't. A dialog's own act is `take`: it stays open and says it. */
+const change = (act: () => Promise<GChatInfo>): Promise<boolean> => tried(() => take(act));
 
 /* ---------- what it is ---------- */
 
@@ -57,27 +58,52 @@ const facing = ref(false);
 const isSpace = computed(() => info.value?.kind === "space");
 const can = computed(() => isSpace.value && !!info.value?.manages);
 function rename(): void {
-  sheet.value = { kind: "name", title: t("gchat.info.rename"), label: t("gchat.info.name"), value: info.value?.title ?? "", yes: t("common.save"), run: (name) => change(() => api.gchatSpaceEdit(props.space, "name", name)) };
+  sheet.value = { kind: "name", title: t("gchat.info.rename"), label: t("gchat.info.name"), value: info.value?.title ?? "", yes: t("common.save"), run: (name) => take(() => api.gchatSpaceEdit(props.space, "name", name)) };
 }
 const writing = ref<"description" | "guidelines" | null>(null);
 const words = ref("");
+/** The one being saved. What is typed is held until Google took it or the user cancels: it is there
+ * again after a failure, another chat or another page. */
+const savingWords = ref("");
+const wordsKey = computed(() => `${props.space}/${writing.value}`);
 function write(what: "description" | "guidelines"): void {
-  words.value = info.value?.[what] ?? "";
   writing.value = what;
+  words.value = infoWords.get(wordsKey.value) ?? info.value?.[what] ?? "";
+}
+function leaveWords(): void {
+  if (savingWords.value === wordsKey.value) return;
+  infoWords.delete(wordsKey.value);
+  writing.value = null;
 }
 async function saveWords(): Promise<void> {
   const what = writing.value;
-  if (!what) return;
-  await change(() => api.gchatSpaceEdit(props.space, what, words.value));
-  writing.value = null;
+  const key = wordsKey.value;
+  if (!what || savingWords.value) return;
+  savingWords.value = key;
+  if (await change(() => api.gchatSpaceEdit(props.space, what, words.value))) {
+    infoWords.delete(key);
+    if (wordsKey.value === key) writing.value = null;
+  }
+  savingWords.value = "";
 }
 
 /* ---------- how it tells ---------- */
 
 const tells = computed(() => tellsFor(info.value?.kind ?? "space").map((value) => ({ value, label: t(`gchat.tell.${value}`) })));
-async function tell(change: { setting?: string; muted?: boolean }): Promise<void> {
+async function tell(change: { setting?: string; muted?: boolean }): Promise<boolean> {
   const space = props.space;
-  if ((await setTell(space, change)) && info.value && space === props.space) info.value = { ...info.value, ...change };
+  const went = await setTell(space, change);
+  if (went && info.value && space === props.space) info.value = { ...info.value, ...change };
+  return went;
+}
+/* A switch the click turned goes back to what stands in Google Chat when that didn't change. */
+async function mute(event: Event): Promise<void> {
+  const box = event.target as HTMLInputElement;
+  if (!(await tell({ muted: box.checked }))) box.checked = !!info.value?.muted;
+}
+async function keepHistory(event: Event): Promise<void> {
+  const box = event.target as HTMLInputElement;
+  if (!(await change(() => api.gchatSpaceEdit(props.space, "history", box.checked ? "on" : "off")))) box.checked = !info.value?.offRecord;
 }
 const sections = computed(() => side.value.sections.filter((section) => section.kind === "CUSTOM_SECTION" || section.kind === defaultSection({ kind: info.value?.kind ?? "space" })).map((section) => ({ value: section.name, label: sectionTitle(section) })));
 const section = computed(() => row.value?.section ?? side.value.sections.find((each) => each.kind === defaultSection({ kind: info.value?.kind ?? "space" }))?.name ?? null);
@@ -141,7 +167,7 @@ function memberMenu(event: MouseEvent, member: GChatMember): void {
             label: t("gchat.info.remove"),
             icon: "close" as const,
             danger: true,
-            run: () => (sheet.value = { kind: "confirm", title: t("gchat.info.removeTitle", { name: member.person.name || nameOf(member.person.user) }), text: t("gchat.info.removeText"), yes: t("gchat.info.removeYes"), danger: true, run: () => change(() => api.gchatMemberRemove(member.member)) }),
+            run: () => (sheet.value = { kind: "confirm", title: t("gchat.info.removeTitle", { name: member.person.name || nameOf(member.person.user) }), text: t("gchat.info.removeText"), yes: t("gchat.info.removeYes"), danger: true, run: () => take(() => api.gchatMemberRemove(member.member)) }),
           },
         ]
       : []),
@@ -154,22 +180,32 @@ const memberNote = (member: GChatMember): string => (member.invited ? t("gchat.i
 const pins = ref<GChatMsg[] | null>(null);
 const shared = ref<{ of: Tab; list: GChatFoundOne[]; next: string | null } | null>(null);
 const reading = ref(false);
+/** Why the tab's list couldn't be read, while there is none to show. */
+const tabProblem = ref<GChatProblem | null>(null);
+let tabAsked = 0;
 async function readTab(more = false): Promise<void> {
+  const mine = ++tabAsked;
   const space = props.space;
   const of = tab.value;
+  tabProblem.value = null;
+  reading.value = of !== "people";
   if (of === "people") return;
-  reading.value = true;
-  await tried(async () => {
+  try {
     if (of === "pins") {
       const came = await api.gchatPins(space);
-      if (space === props.space) pins.value = came;
+      if (mine === tabAsked) pins.value = came;
     } else {
       const came = await api.gchatShared(space, of === "links", more ? (shared.value?.next ?? null) : null);
       meet(came.people);
-      if (space === props.space && tab.value === of) shared.value = { of, list: [...(more && shared.value?.of === of ? shared.value.list : []), ...came.found], next: came.next ?? null };
+      if (mine === tabAsked) shared.value = { of, list: [...(more && shared.value?.of === of ? shared.value.list : []), ...came.found], next: came.next ?? null };
     }
-  });
-  reading.value = false;
+  } catch (error) {
+    if (mine !== tabAsked) return;
+    if (of === "pins" ? pins.value : shared.value?.of === of) say(problemText(problemOf(error)));
+    else tabProblem.value = problemOf(error);
+  } finally {
+    if (mine === tabAsked) reading.value = false;
+  }
 }
 watch(tab, () => void readTab());
 watch(moved, ({ space }) => space === props.space && tab.value === "pins" && void readTab());
@@ -207,6 +243,7 @@ watch(
     writing.value = null;
     facing.value = false;
     tab.value = "people";
+    void readTab();
     void read();
   },
   { immediate: true },
@@ -233,8 +270,8 @@ watch(
         <template v-if="isSpace">
           <div v-for="what in (['description', 'guidelines'] as const)" :key="what" class="wd">
             <template v-if="writing === what">
-              <textarea v-model="words" data-h="field" rows="4" :maxlength="what === 'description' ? 4096 : 5000" :aria-label="t(`gchat.info.${what}`)" @keydown.esc.stop.prevent="writing = null"></textarea>
-              <div class="end"><button type="button" class="ab" data-h="btn" data-cut="3" @click="writing = null">{{ t("common.cancel") }}</button><button type="button" class="ab" data-h="btn" data-primary data-cut="3" @click="saveWords">{{ t("common.save") }}</button></div>
+              <textarea v-model="words" data-h="field" rows="4" :maxlength="what === 'description' ? 4096 : 5000" :aria-label="t(`gchat.info.${what}`)" :readonly="savingWords === wordsKey" @input="infoWords.set(wordsKey, words)" @keydown.esc.stop.prevent="leaveWords"></textarea>
+              <div class="end"><button type="button" class="ab" data-h="btn" data-cut="3" :disabled="savingWords === wordsKey" @click="leaveWords">{{ t("common.cancel") }}</button><button type="button" class="ab" data-h="btn" data-primary data-cut="3" :disabled="!!savingWords" @click="saveWords"><Spinner v-if="savingWords === wordsKey" :size="10" />{{ t("common.save") }}</button></div>
             </template>
             <template v-else>
               <p v-if="info[what]" :class="{ q: what === 'guidelines' }"><small v-if="what === 'guidelines'">{{ t("gchat.info.guidelines") }}</small>{{ info[what] }}</p>
@@ -244,9 +281,9 @@ watch(
         </template>
         <div class="rows">
           <div class="r"><span>{{ t("gchat.tell.title") }}</span><KitSelect :options="tells" :value="info.setting ?? null" :label="t('gchat.tell.title')" placeholder="…" align="end" class="ks" @pick="tell({ setting: $event })" /></div>
-          <label class="r"><span>{{ t("gchat.tell.mute") }}</span><input type="checkbox" role="switch" data-h="switch" :checked="info.muted" @change="tell({ muted: ($event.target as HTMLInputElement).checked })" /></label>
+          <label class="r"><span>{{ t("gchat.tell.mute") }}</span><input type="checkbox" role="switch" data-h="switch" :checked="info.muted" @change="mute" /></label>
           <div v-if="sections.length" class="r"><span>{{ t("gchat.section.title") }}</span><KitSelect :options="[...sections, { value: '+', label: t('gchat.section.newWith'), quiet: true }]" :value="section" :label="t('gchat.section.title')" align="end" class="ks" @pick="toSection" /></div>
-          <label v-if="can" class="r"><span>{{ t("gchat.info.history") }}</span><input type="checkbox" role="switch" data-h="switch" :checked="!info.offRecord" @change="change(() => api.gchatSpaceEdit(space, 'history', ($event.target as HTMLInputElement).checked ? 'on' : 'off'))" /></label>
+          <label v-if="can" class="r"><span>{{ t("gchat.info.history") }}</span><input type="checkbox" role="switch" data-h="switch" :checked="!info.offRecord" @change="keepHistory" /></label>
         </div>
 
         <template v-if="info.kind !== 'app'">
@@ -272,6 +309,7 @@ watch(
             </div>
           </div>
         </template>
+        <div v-else-if="tabProblem" class="none why"><span>{{ problemText(tabProblem) }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="readTab()">{{ t("gchat.again") }}</button></div>
         <template v-else-if="tab === 'pins'">
           <p v-if="!pins && reading" class="none"><Spinner :size="13" /></p>
           <p v-else-if="!pins?.length" class="none">{{ t("gchat.info.noPins") }}</p>
@@ -286,6 +324,7 @@ watch(
         <div class="foot"><button type="button" class="ab" data-h="btn" data-quiet data-cut="3" @click="openInGoogle(space)"><Icon name="external" :size="11" />{{ t("gchat.msg.open") }}</button><button v-if="isSpace && row" type="button" class="ab" data-h="btn" data-quiet data-tone="bad" data-cut="3" @click="askLeave(row)">{{ t("gchat.leave.menu") }}</button></div>
       </template>
     </div></div>
+    <GAsked :space="space" />
     <GPop v-if="facing" :anchor="face" :w="372" :label="t('gchat.info.emoji')" @close="facing = false">
       <GEmoji plain @pick="(emoji) => ((facing = false), change(() => api.gchatSpaceEdit(space, 'emoji', emoji)))" />
       <button v-if="info?.emoji" type="button" class="ab cl" data-h="btn" data-quiet data-cut="3" @click="((facing = false), change(() => api.gchatSpaceEdit(space, 'emoji', '')))">{{ t("gchat.info.emojiOff") }}</button>
@@ -570,6 +609,11 @@ watch(
   line-height: 1.5;
   text-align: center;
   color: var(--text-subtle);
+}
+.none.why {
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 .none.l {
   justify-content: flex-start;

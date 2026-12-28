@@ -7,7 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { PaneActs } from "../../lib/gchat/acts";
-import { asks, lookAt, lookAway, me, leaveTalk, olderTalk, openTalk, outbox, problemOf, problemText, readTalk, rowOf, say, side, talks, talkSeen, windowFocused } from "../../lib/gchat/store";
+import { asks, boxOf, lookAt, lookAway, me, leaveTalk, olderTalk, openTalk, outbox, problemOf, problemText, readTalk, rowOf, say, side, talks, talkSeen, windowFocused } from "../../lib/gchat/store";
 import { lastOf } from "../../lib/gchat/text";
 import { t } from "../../lib/i18n";
 import { dayLabel } from "../../lib/mail";
@@ -69,7 +69,8 @@ const lines = computed<Line[]>(() => {
   return out;
 });
 const waiting = computed<GChatOut[]>(() => outbox.value.filter((each) => each.space === props.space && !each.thread));
-const asked = computed(() => asks.value.filter((ask) => ask.space === props.space));
+/** Under another pane that one shows it (GAsked): one card, so that words corrected in it are the ones sent. */
+const asked = computed(() => (props.covered ? [] : asks.value.filter((ask) => ask.space === props.space)));
 
 /* ---------- where it stands ---------- */
 
@@ -98,8 +99,37 @@ function toFresh(): void {
 function settled(): void {
   anchor = null;
 }
-let olderAsk = false;
-async function onScroll(): Promise<void> {
+/* Older ones are read as the user comes near the top, and while what was read doesn't fill the pane:
+ * a page can be a few threads' answers, folded under their first messages. */
+const NEAR_TOP = 160;
+/** Pages read in one go: Google counts them, so past these the user asks for more. */
+const PAGES = 5;
+let filling: Promise<void> | null = null;
+let jumping = false;
+const gaveUp = ref(false);
+function fill(): Promise<void> {
+  return (filling ??= older().finally(() => (filling = null)));
+}
+async function older(): Promise<void> {
+  const space = props.space;
+  for (let page = 0; ; page += 1) {
+    const box = list.value;
+    if (!box?.clientHeight || jumping || props.space !== space || box.scrollTop >= NEAR_TOP || !state.value?.talk || state.value.talk.end || state.value.older) return;
+    gaveUp.value = page >= PAGES;
+    if (gaveUp.value) return;
+    const from = box.scrollHeight - box.scrollTop;
+    const came = await olderTalk(space);
+    await nextTick();
+    if (!list.value || props.space !== space) return;
+    // What was looked at stays where it was as the older ones come in over it.
+    list.value.scrollTop = list.value.scrollHeight - from;
+    if (!came) {
+      gaveUp.value = true;
+      return;
+    }
+  }
+}
+function onScroll(): void {
   const box = list.value;
   if (!box) return;
   const left = box.scrollHeight - box.scrollTop - box.clientHeight;
@@ -109,16 +139,8 @@ async function onScroll(): Promise<void> {
   stuck = left < EDGE;
   away.value = left >= 1;
   if (stuck) read();
-  if (box.scrollTop < 160 && !olderAsk && state.value?.talk && !state.value.talk.end && !state.value.older) {
-    olderAsk = true;
-    const from = box.scrollHeight - box.scrollTop;
-    const space = props.space;
-    await olderTalk(space);
-    await nextTick();
-    // What was looked at stays where it was as the older ones come in over it.
-    if (list.value && props.space === space) list.value.scrollTop = list.value.scrollHeight - from;
-    olderAsk = false;
-  }
+  if (box.scrollTop >= NEAR_TOP) gaveUp.value = false;
+  else if (!gaveUp.value) void fill();
 }
 
 /** Marked unread from a message on: it stays so until something new comes, or it is opened again. */
@@ -139,7 +161,11 @@ function read(): void {
 
 let size: ResizeObserver | null = null;
 onMounted(() => {
-  size = new ResizeObserver(() => (anchor ? toFresh() : stuck && toEnd()));
+  size = new ResizeObserver(() => {
+    if (anchor) toFresh();
+    else if (stuck) toEnd();
+    if (list.value && list.value.scrollHeight <= list.value.clientHeight && !gaveUp.value) void fill();
+  });
   if (inner.value) size.observe(inner.value);
   if (list.value) size.observe(list.value);
 });
@@ -158,6 +184,7 @@ async function enter(space: string): Promise<void> {
   anchor = null;
   held = "";
   away.value = false;
+  gaveUp.value = false;
   lookAt(space);
   await openTalk(space);
   if (props.space !== space) return;
@@ -171,6 +198,9 @@ async function enter(space: string): Promise<void> {
   } else toEnd();
   read();
   composer.value?.focus();
+  // One still under way was the chat's before.
+  await filling;
+  if (props.space === space && !gaveUp.value) void fill();
 }
 watch(
   () => props.space,
@@ -209,6 +239,16 @@ async function jump(name: string): Promise<void> {
   const talk = state.value?.talk;
   const msg = talk?.msgs.find((each) => each.name === name);
   if (msg?.reply && !lines.value.some((line) => line.msg.name === name)) return emit("thread", msg.thread);
+  jumping = true;
+  try {
+    await filling;
+    if (await bringUp(name)) return;
+  } finally {
+    jumping = false;
+  }
+  say(t("gchat.talk.notHere"));
+}
+async function bringUp(name: string): Promise<boolean> {
   for (let page = 0; page < 6; page += 1) {
     const found = list.value?.querySelector<HTMLElement>(`[data-msg="${CSS.escape(name)}"]`);
     if (found) {
@@ -218,13 +258,12 @@ async function jump(name: string): Promise<void> {
       found.classList.remove("told");
       void found.offsetWidth;
       found.classList.add("told");
-      return;
+      return true;
     }
-    if (!state.value?.talk || state.value.talk.end) break;
-    await olderTalk(props.space);
+    if (!state.value?.talk || state.value.talk.end || !(await olderTalk(props.space))) break;
     await nextTick();
   }
-  say(t("gchat.talk.notHere"));
+  return false;
 }
 
 /* ---------- what its messages can do ---------- */
@@ -233,7 +272,8 @@ const acts = computed<PaneActs>(() => ({
   thread: (msg) => emit("thread", msg.thread),
   quote: (msg) => composer.value?.quote(msg),
   edit: (msg) => composer.value?.edit(msg),
-  draft: () => composer.value?.draft(),
+  // A draft would take the edited message's place.
+  draft: boxOf(props.space).edit ? undefined : () => composer.value?.draft(),
 }));
 function editLast(): void {
   const own = lastOf(lines.value.filter((line) => line.msg.mine && line.msg.user === me.value && !line.msg.deleted && line.msg.text));
@@ -272,11 +312,13 @@ defineExpose({ jump, focus: () => composer.value?.focus(), files: (files: File[]
   <div ref="root" class="tk" @dragenter="hasFiles($event) && ((over += 1), (dropping = true))" @dragleave="hasFiles($event) && (over -= 1) <= 0 && (dropping = false)" @dragover="hasFiles($event) && $event.preventDefault()" @drop="onDrop" @pointerdown="lookAt(space)">
     <div v-if="side.stand === 'offline'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="wifi-off" :size="14" /><span>{{ t("gchat.talk.offline") }}</span></div>
     <div v-else-if="side.stand === 'expired'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="lock" :size="14" /><span>{{ t("gchat.talk.expired") }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="signIn">{{ t("gchat.signInAgain") }}</button></div>
+    <div v-else-if="side.stand === 'refused'" class="strip" data-h="row" data-state="warn" data-tick="2"><Icon name="lock" :size="14" /><span>{{ t("gchat.talk.refused") }}{{ side.problem ? ` ${problemText(side.problem)}` : "" }}</span></div>
     <div v-if="row?.offRecord" class="strip soft"><Icon name="clock" :size="13" /><span>{{ t("gchat.talk.offRecord") }}</span></div>
     <div ref="list" class="ml" data-shots role="log" :aria-label="row?.title" @scroll.passive="onScroll" @wheel.passive="settled" @pointerdown="settled" @keydown="settled">
       <div ref="inner" class="mi">
         <p v-if="state?.older" class="mid"><Spinner :size="13" /></p>
         <p v-else-if="state?.talk?.end && lines.length" class="mid">{{ t("gchat.talk.begin") }}</p>
+        <div v-else-if="gaveUp && state?.talk && !state.talk.end" class="mid"><button type="button" class="ab" data-h="btn" data-cut="3" @click="fill">{{ t("gchat.older") }}</button></div>
         <div v-if="!state?.talk && state?.loading" class="mid tall"><Spinner :size="16" /></div>
         <div v-else-if="!state?.talk && state?.problem" class="mid tall"><Icon name="info" :size="18" /><span>{{ problemText(state.problem) }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="again">{{ t("gchat.again") }}</button></div>
         <div v-else-if="state?.talk && !lines.length" class="mid tall"><Icon name="chat" :size="20" /><span>{{ t("gchat.talk.empty") }}</span></div>

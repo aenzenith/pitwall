@@ -6654,6 +6654,7 @@
   "gchat.talk.offline": "Google ist nicht erreichbar. Was du jetzt sendest, geht raus, sobald es wieder klappt.",
   "gchat.talk.offRecord": "Der Verlauf ist aus: Nachrichten verschwinden hier nach 24 Stunden.",
   "gchat.talk.notHere": "Diese Nachricht ist in diesem Chat nicht zu finden.",
+  "gchat.talk.refused": "Google weist Pitwall gerade ab, deshalb kommen keine neuen Nachrichten an.",
   "gchat.thread.title": "Thread",
   "gchat.thread.count": {
     "one": "{count} Antwort",
@@ -6737,6 +6738,8 @@
   "gchat.box.quoting": "Zitat von {name}",
   "gchat.box.drop": "Zum Anhängen hier ablegen",
   "gchat.box.dropFile": "{name} entfernen",
+  "gchat.box.forwarding": "Wird weitergeleitet",
+  "gchat.box.left": "Nicht hinzugefügt: {names}. Vielleicht ist die Datei zu groß oder nicht lesbar.",
   "gchat.insert.project": "Projekt",
   "gchat.insert.findCard": "Karte suchen",
   "gchat.insert.findCommit": "Commit suchen",

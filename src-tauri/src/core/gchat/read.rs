@@ -525,6 +525,36 @@ impl Core {
         Ok(())
     }
 
+    /// Every chat with something unread is read, the muted ones left as they are: one after another,
+    /// and no further once Google wants a rest. What is left stays unread.
+    pub fn gchat_read_all(self: &Arc<Self>) -> Result<(), Problem> {
+        let turn = self.gchat_turn();
+        let mut spaces: Vec<(String, u64)> = {
+            let state = locked(&self.gchat.state);
+            state.rooms.iter().filter(|(_, room)| !room.muted() && room.recent.iter().any(|msg| room.unread(msg))).map(|(space, room)| (space.clone(), room.active_at())).collect()
+        };
+        spaces.sort_by_key(|(_, at)| std::cmp::Reverse(*at));
+        for (space, _) in spaces {
+            if turn != self.gchat_turn() {
+                return Ok(());
+            }
+            if self.gchat_resting(turn) {
+                return Err(if locked(&self.gchat.state).stand == Stand::Offline { Problem::Offline } else { Problem::Limited });
+            }
+            let before = locked(&self.gchat.state).rooms.get(&space).and_then(|room| room.read_at);
+            if let Err(problem) = self.gchat_read(&space, None) {
+                // Google has it unread still: so has the list.
+                if let Some(room) = locked(&self.gchat.state).rooms.get_mut(&space) {
+                    (room.read_at, room.marked) = (before, None);
+                }
+                self.emit(CoreEvent::GChatChanged);
+                self.gchat_recount();
+                return Err(problem);
+            }
+        }
+        Ok(())
+    }
+
     /// A thread was read: Google keeps that apart from its space's.
     pub fn gchat_read_thread(&self, thread: &str) -> Result<(), Problem> {
         self.gchat_need("chat.users.readstate")?;

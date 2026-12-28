@@ -206,16 +206,20 @@ async function talkMoved(space: string): Promise<void> {
   }
 }
 
-export async function olderTalk(space: string): Promise<void> {
+/** A page of older messages. True when it brought some, or the chat's beginning. */
+export async function olderTalk(space: string): Promise<boolean> {
   const state = talks.get(space);
-  if (!state?.talk || state.older || state.talk.end) return;
+  if (!state?.talk || state.older || state.talk.end) return false;
+  const before = state.talk.msgs.length;
   state.older = true;
   try {
     const talk = await api.gchatOlder(space);
     meet(talk.people);
     state.talk = talk;
+    return talk.end || talk.msgs.length > before;
   } catch (error) {
     say(problemText(problemOf(error)));
+    return false;
   } finally {
     state.older = false;
   }
@@ -245,14 +249,16 @@ export function lookAway(space: string): void {
 }
 export const windowFocused = focused;
 
-/** The talks that can be seen now, by the pane that draws each: an agent's ask shows there, and in
- * the window's corner for every other chat. */
-const drawn = reactive(new Map<symbol, string>());
-export function talkSeen(pane: symbol, space: string | null): void {
-  if (space) drawn.set(pane, space);
+/** The chats that can be seen now, by the pane that draws each: an agent's ask shows there, and in a
+ * dialog for every other chat. A thread or a chat's details (`aside`) show it only while the talk
+ * itself isn't there to. */
+const drawn = reactive(new Map<symbol, { space: string; aside: boolean }>());
+export function talkSeen(pane: symbol, space: string | null, aside = false): void {
+  if (space) drawn.set(pane, { space, aside });
   else drawn.delete(pane);
 }
-export const talksSeen = computed(() => new Set(drawn.values()));
+export const talksSeen = computed(() => new Set([...drawn.values()].map((each) => each.space)));
+export const talksDrawn = computed(() => new Set([...drawn.values()].filter((each) => !each.aside).map((each) => each.space)));
 
 export function openChat(space: string): void {
   picked.value = space;
@@ -269,6 +275,8 @@ export type Box = {
   text: string;
   files: GChatHeld[];
   quote: GChatMsg | null;
+  /** The quoted one is forwarded: it came back as it couldn't go, and may go without a word. */
+  forward: boolean;
   /** The message being changed; what the box held before comes back after. */
   edit: GChatMsg | null;
   before: string;
@@ -279,9 +287,12 @@ export function boxOf(space: string, thread?: string | null): Box {
   const key = thread || space;
   const held = boxes.get(key);
   if (held) return held;
-  boxes.set(key, { text: "", files: [], quote: null, edit: null, before: "" });
+  boxes.set(key, { text: "", files: [], quote: null, forward: false, edit: null, before: "" });
   return boxes.get(key) as Box;
 }
+
+/** A space's description or guidelines as they are typed, until Google took them. */
+export const infoWords = new Map<string, string>();
 
 /** The files held in every box are kept from going stale in the core. */
 function keepFiles(): void {
@@ -415,6 +426,7 @@ function forget(): void {
   talks.clear();
   shown.clear();
   boxes.clear();
+  infoWords.clear();
   photos.clear();
   for (const user of Object.keys(people)) delete people[user];
   customs.value = [];

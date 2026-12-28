@@ -6759,6 +6759,7 @@
   "gchat.talk.offline": "No se puede conectar con Google. Lo que envíes espera hasta que vuelva la conexión.",
   "gchat.talk.offRecord": "El historial está desactivado: los mensajes de este chat desaparecen a las 24 horas.",
   "gchat.talk.notHere": "Ese mensaje no se encuentra en este chat.",
+  "gchat.talk.refused": "Google está rechazando a Pitwall, así que no llegan mensajes nuevos.",
   "gchat.thread.title": "Hilo",
   "gchat.thread.count": {
     "one": "{count} respuesta",
@@ -6842,6 +6843,8 @@
   "gchat.box.quoting": "Cita de {name}",
   "gchat.box.drop": "Suelta para adjuntar",
   "gchat.box.dropFile": "Quitar {name}",
+  "gchat.box.forwarding": "Mensaje para reenviar",
+  "gchat.box.left": "No se añadió: {names}. Puede que el archivo sea demasiado grande o no se pueda leer.",
   "gchat.insert.project": "Proyecto",
   "gchat.insert.findCard": "Buscar una tarjeta",
   "gchat.insert.findCommit": "Buscar un commit",

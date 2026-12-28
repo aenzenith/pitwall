@@ -6391,6 +6391,7 @@
   "gchat.talk.offline": "Google に接続できません。送信したメッセージは、接続が戻るまで待機します。",
   "gchat.talk.offRecord": "履歴がオフのため、ここのメッセージは 24 時間後に消えます。",
   "gchat.talk.notHere": "そのメッセージはこのチャットに見つかりません。",
+  "gchat.talk.refused": "Google が Pitwall からのアクセスを拒否しているため、新しいメッセージが届きません。",
   "gchat.thread.title": "スレッド",
   "gchat.thread.count": {
     "other": "{count} 件の返信"
@@ -6471,6 +6472,8 @@
   "gchat.box.quoting": "{name} のメッセージを引用中",
   "gchat.box.drop": "ドロップして添付",
   "gchat.box.dropFile": "{name} を外す",
+  "gchat.box.forwarding": "転送するメッセージ",
+  "gchat.box.left": "追加できませんでした：{names}。ファイルが大きすぎるか、読み取れない可能性があります。",
   "gchat.insert.project": "プロジェクト",
   "gchat.insert.findCard": "カードを検索",
   "gchat.insert.findCommit": "コミットを検索",

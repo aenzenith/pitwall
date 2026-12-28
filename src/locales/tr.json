@@ -6601,6 +6601,7 @@
   "gchat.talk.offline": "Google'a ulaşılamıyor. Gönderdiklerin bağlantı gelene kadar bekler.",
   "gchat.talk.offRecord": "Geçmiş kapalı: buradaki mesajlar 24 saat sonra silinir.",
   "gchat.talk.notHere": "Bu mesaj sohbette bulunamadı.",
+  "gchat.talk.refused": "Google, Pitwall'u geri çeviriyor. Bu yüzden yeni mesajlar gelmiyor.",
   "gchat.thread.title": "Konu",
   "gchat.thread.count": {
     "one": "{count} yanıt",
@@ -6684,6 +6685,8 @@
   "gchat.box.quoting": "{name} alıntılanıyor",
   "gchat.box.drop": "Eklemek için bırak",
   "gchat.box.dropFile": "{name} dosyasını çıkar",
+  "gchat.box.forwarding": "İletilecek mesaj",
+  "gchat.box.left": "Eklenemeyenler: {names}. Dosya çok büyük ya da okunamıyor olabilir.",
   "gchat.insert.project": "Proje",
   "gchat.insert.findCard": "Kart bul",
   "gchat.insert.findCommit": "Commit bul",

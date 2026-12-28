@@ -45,6 +45,9 @@ pub struct OutView {
     pub thread: Option<String>,
     pub text: String,
     pub files: Vec<String>,
+    /// The message it quotes or forwards, as the chat draws one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<shape::Quoted>,
     pub at: u64,
     pub state: OutState,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -58,7 +61,7 @@ struct Entry {
     held: Vec<(String, String, Arc<Vec<u8>>)>,
     /// What Google called each file once it had it: a new try sends none twice.
     uploaded: Vec<Value>,
-    quote: Option<(String, String, bool)>,
+    quote: Option<(Msg, bool)>,
     /// A try of it ended without Google's answer: it may have gone.
     unsure: bool,
 }
@@ -69,6 +72,10 @@ struct Entry {
 pub struct Unsent {
     pub text: String,
     pub files: Vec<files::HeldView>,
+    /// The message it quoted, or forwarded.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quote: Option<Msg>,
+    pub forward: bool,
 }
 
 #[derive(Default)]
@@ -82,8 +89,11 @@ pub(super) struct Outbox {
 }
 
 impl Outbox {
-    pub fn clear(&mut self) {
-        self.entries.clear();
+    /// Everything goes; each message of an agent's among it, and whether it may have gone all the same
+    /// (it was on its way, or a try of it had no answer).
+    pub fn clear(&mut self) -> Vec<(String, bool)> {
+        let dropped = std::mem::take(&mut self.entries);
+        dropped.into_iter().filter(|entry| entry.view.agent.is_some()).map(|entry| (entry.view.id, entry.unsure || entry.view.state == OutState::Sending)).collect()
     }
 
     /// A message is on its way.
@@ -143,17 +153,27 @@ impl Core {
         }
         let quote = match &compose.quote {
             Some(name) => {
-                let quoted = self.gchat_message(name)?;
-                Some((name.clone(), quoted.stamp, compose.forward))
+                Some((self.gchat_message(name)?, compose.forward))
             }
             None => None,
         };
+        let shown = quote.as_ref().map(|(msg, forward)| shape::Quoted {
+            name: msg.name.clone(),
+            user: msg.user.clone(),
+            text: msg.text.clone(),
+            from: forward.then(|| {
+                let state = locked(&self.gchat.state);
+                names::space_of(&msg.name).and_then(|space| state.rooms.get(space)).map(|room| state.title_of(room)).unwrap_or_default()
+            }),
+            files: msg.files.len(),
+        });
         let view = OutView {
             id: compose.id.clone(),
             space: compose.space.clone(),
             thread: compose.thread.clone(),
             text: text.to_string(),
             files: held.iter().map(|(name, ..)| name.clone()).collect(),
+            quote: shown,
             at: now_ms(),
             state: OutState::Waiting,
             problem: None,
@@ -181,19 +201,24 @@ impl Core {
     }
 
     /// A message that couldn't go, dropped; the user's own comes back for the box, its files held
-    /// again.
+    /// again and with what it quoted. The agent that waits on one of its own learns it didn't go.
     pub fn gchat_discard(&self, id: &str) -> Result<Unsent, Problem> {
         let entry = {
             let mut outbox = locked(&self.gchat.outbox);
             let at = outbox.entries.iter().position(|entry| entry.view.id == id && entry.view.state != OutState::Sending).ok_or(Problem::NotFound)?;
-            outbox.entries.remove(at)
+            let entry = outbox.entries.remove(at);
+            if entry.view.agent.is_some() {
+                locked(&self.gchat.asks).let_go(id, entry.unsure);
+            }
+            entry
         };
         self.gchat_outbox_told();
         if entry.view.agent.is_some() {
             return Ok(Unsent::default());
         }
+        let (quote, forward) = entry.quote.map_or((None, false), |(msg, forward)| (Some(msg), forward));
         let mut files = locked(&self.gchat.files);
-        Ok(Unsent { text: entry.view.text, files: entry.held.into_iter().map(|(name, kind, bytes)| files.hold(name, kind, bytes)).collect() })
+        Ok(Unsent { text: entry.view.text, files: entry.held.into_iter().map(|(name, kind, bytes)| files.hold(name, kind, bytes)).collect(), quote, forward })
     }
 
     /// Whether message `id` went (as which message), is on its way (none) or failed, for an agent
@@ -309,7 +334,7 @@ impl Core {
                 text: &view.text,
                 thread: view.thread.as_deref(),
                 files: files.clone(),
-                quote: quote.as_ref().map(|(name, at, forward)| (name.as_str(), at.as_str(), *forward)),
+                quote: quote.as_ref().map(|(msg, forward)| (msg.name.as_str(), msg.stamp.as_str(), *forward)),
                 request: &view.id,
                 mark: mark.as_deref(),
             };

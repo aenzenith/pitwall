@@ -43,7 +43,7 @@ pub(super) use bonds::brought;
 pub use bonds::Bound;
 #[cfg(test)]
 pub use bonds::EVERYWHERE;
-pub use files::HeldView;
+pub use files::{HeldView, Taken};
 pub use outbox::{Compose, OutView, Unsent};
 pub use read::{FoundList, Talk};
 pub use shape::{FileView, Msg};
@@ -494,7 +494,14 @@ impl Core {
         let me = Some(self.gchat_me()).filter(|me| !me.is_empty());
         *locked(&self.gchat.state) = State { stand, watched, front, me, ..State::default() };
         *locked(&self.gchat.access) = None;
-        locked(&self.gchat.outbox).clear();
+        {
+            // Noted before anyone finds them gone.
+            let mut outbox = locked(&self.gchat.outbox);
+            let mut asks = locked(&self.gchat.asks);
+            for (id, unsure) in outbox.clear() {
+                asks.let_go(&id, unsure);
+            }
+        }
         self.gchat_asks_drop(|_| true);
         *locked(&self.gchat.files) = files::Files::default();
         *locked(&self.gchat.short) = reach::Short::default();

@@ -306,6 +306,55 @@ fn a_message_without_an_answer_is_told_as_one_that_may_have_gone() {
     assert!(call(&pad, &alpha, "gchat_wait", json!({ "request": ask.id, "seconds": 1 })).text.contains("may have gone"));
 }
 
+/// Google Chat turned off or signed out of while an agent's message is on its way: the agent is told
+/// that it may have gone, never that it still goes or didn't, so that it sends no second one blindly.
+#[test]
+fn a_message_on_its_way_at_a_sign_out_is_told_as_one_that_may_have_gone() {
+    let (pad, google, alpha) = bench();
+    bind(&pad, &alpha, TEAM, ChatRight::Ask);
+    assert!(!call(&pad, &alpha, "gchat_send", json!({ "text": "hello" })).error);
+    let ask = pad.core.gchat_asks().remove(0);
+    // Google's answer never comes: it is tried again a while.
+    google.lost.store(true, Ordering::SeqCst);
+    let (core, id) = (Arc::clone(&pad.core), ask.id.clone());
+    let answered = std::thread::spawn(move || core.gchat_answer(&id, &GChatAnswered::Send { text: None, always: false }));
+    for _ in 0..500 {
+        if !google.written().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    pad.core.gchat_set_on(false);
+    assert!(pad.core.gchat_outbox().is_empty());
+    assert_eq!(answered.join().unwrap(), Err(crate::gchat::Problem::Unsure));
+    pad.core.gchat_set_on(true);
+    assert!(call(&pad, &alpha, "gchat_wait", json!({ "request": ask.id, "seconds": 1 })).text.contains("may have gone"));
+}
+
+/// A message that couldn't go comes back to its box whole: its words, and the one it forwarded, which
+/// shows on its row meanwhile.
+#[test]
+fn a_forward_that_didnt_go_comes_back_with_what_it_forwarded() {
+    let (pad, google, _alpha) = bench();
+    let quoted = format!("{DIRECT}/messages/a.b");
+    google.lost.store(true, Ordering::SeqCst);
+    for text in ["", "look at this"] {
+        let id = crate::start::new_uuid();
+        pad.core.gchat_send(serde_json::from_value(json!({ "id": id, "space": TEAM, "text": text, "quote": quoted, "forward": true })).unwrap()).unwrap();
+        let out = || pad.core.gchat_outbox().into_iter().find(|out| out.id == id).unwrap();
+        for _ in 0..200 {
+            if out().problem.is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(out().quote.map(|quote| (quote.name, quote.from)), Some((quoted.clone(), Some("Ayşe Demir".into()))));
+        let back = pad.core.gchat_discard(&id).unwrap();
+        assert_eq!((back.text.as_str(), back.forward, back.quote.map(|msg| msg.name)), (text, true, Some(quoted.clone())));
+        assert!(pad.core.gchat_outbox().is_empty());
+    }
+}
+
 /// The user's yes sends the words the card showed, as they corrected them, once: a second yes finds
 /// nothing. It bears the agent's mark and its one request id, and names only whom the text names by
 /// `@[…]`.

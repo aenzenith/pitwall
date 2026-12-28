@@ -935,6 +935,7 @@ export const api = {
   gchatThread: (thread: string) => invoke<GC.GChatTalk>("gchat_thread", { thread }),
   /** Read up to now; with `from`, unread again from that message on. */
   gchatRead: (space: string, from: string | null = null) => invoke("gchat_read", { space, from }),
+  gchatReadAll: () => invoke("gchat_read_all"),
   gchatReadThread: (thread: string) => invoke("gchat_read_thread", { thread }),
   gchatFeed: (which: "mentions" | "unread", token: string | null = null) => invoke<GC.GChatFound>("gchat_feed", { which, token }),
   gchatSearch: (ask: { query: string; space?: string; from?: string; has?: "file" | "link"; since?: number; until?: number; token?: string }) => invoke<GC.GChatFound>("gchat_search", ask),
@@ -946,9 +947,9 @@ export const api = {
   gchatSend: (compose: GC.GChatCompose) => invoke("gchat_send", { compose }),
   gchatRetry: (id: string) => invoke("gchat_retry", { id }),
   /** Dropped; its words come back. */
-  gchatDiscard: (id: string) => invoke<{ text: string; files: GC.GChatHeld[] }>("gchat_discard", { id }),
+  gchatDiscard: (id: string) => invoke<{ text: string; files: GC.GChatHeld[]; quote?: GC.GChatMsg | null; forward: boolean }>("gchat_discard", { id }),
   gchatOutbox: () => invoke<GC.GChatOut[]>("gchat_outbox"),
-  gchatAttachPick: () => invoke<GC.GChatHeld[]>("gchat_attach_pick"),
+  gchatAttachPick: () => invoke<GC.GChatTaken>("gchat_attach_pick"),
   gchatAttachBytes: (name: string, data: string) => invoke<GC.GChatHeld>("gchat_attach_bytes", { name, data }),
   gchatAttachKeep: (tokens: string[]) => invoke("gchat_attach_keep", { tokens }),
   gchatAttachDrop: (token: string) => invoke("gchat_attach_drop", { token }),

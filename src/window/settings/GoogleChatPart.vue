@@ -32,7 +32,7 @@ const trouble = computed(() => {
   const now = view.value;
   if (!now?.account) return "";
   if (now.problem) return problemText(now.problem);
-  return now.stand === "expired" || now.stand === "refused" ? t("gchat.stand.expired") : now.stand === "offline" ? t("gchat.stand.offline") : "";
+  return now.stand === "expired" ? t("gchat.stand.expired") : now.stand === "refused" ? t("gchat.talk.refused") : now.stand === "offline" ? t("gchat.stand.offline") : "";
 });
 
 async function put(act: () => Promise<GChatView>): Promise<boolean> {

@@ -117,6 +117,13 @@ impl Asks {
         }
     }
 
+    /// The user dropped the message on its way that `id` became: it didn't go, or (`unsure`) may have.
+    pub(super) fn let_go(&mut self, id: &str, unsure: bool) {
+        if let Some((.., ended)) = self.ended.iter_mut().find(|(known, ..)| known == id) {
+            *ended = if unsure { Ended::Failed(Problem::Unsure) } else { Ended::Dropped };
+        }
+    }
+
     /// Whether the session, or its project, asks too often; counted when it doesn't.
     fn often(&mut self, session: &str, path: &str, now: u64) -> Option<&'static str> {
         let mut count = |key: String, within: u64| {
@@ -379,6 +386,14 @@ impl Core {
         locked(&self.gchat.asks).end(&ask.id, &ask.session, Ended::Going);
         while Instant::now() < until {
             if let Some(came) = self.gchat_sent(&ask.id) {
+                // Let go of meanwhile (dropped by the user, or signed out): what is noted of it says
+                // whether it may have gone.
+                if came == Err(Problem::Cancelled) {
+                    let noted = locked(&self.gchat.asks).ended.iter().find(|(known, ..)| *known == ask.id).map(|(.., ended)| ended.clone());
+                    if noted == Some(Ended::Failed(Problem::Unsure)) {
+                        return Err(Problem::Unsure);
+                    }
+                }
                 return came.map(|name| Asked::Went(Some(name)));
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -500,7 +515,8 @@ impl Core {
         let came = self.gchat_came(&ask);
         let ended = match &came {
             Ok(Asked::Went(name)) => Ended::Sent(name.clone()),
-            Ok(_) => Ended::Going,
+            // Noted already, before it was waited for: the user may have dropped it since.
+            Ok(_) => return Ok(()),
             Err(problem) => Ended::Failed(*problem),
         };
         locked(&self.gchat.asks).end(&ask.id, &ask.session, ended);
@@ -521,7 +537,8 @@ impl Core {
         }
         Some(match self.gchat_sent(id) {
             Some(Ok(name)) => Ended::Sent(Some(name)),
-            Some(Err(Problem::Cancelled)) => Ended::Going,
+            // Gone from the outbox with nothing noted of its end: it may have gone.
+            Some(Err(Problem::Cancelled)) => Ended::Failed(Problem::Unsure),
             Some(Err(problem)) => Ended::Failed(problem),
             None => Ended::Going,
         })

@@ -8,7 +8,7 @@ import KitDate from "../../components/KitDate.vue";
 import KitSelect from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import type { PaneActs } from "../../lib/gchat/acts";
-import { meet, moved, openChat, people, problemOf, problemText, rowOf, side, tried } from "../../lib/gchat/store";
+import { boxOf, meet, moved, openChat, people, problemOf, problemText, rowOf, side, tried } from "../../lib/gchat/store";
 import { t } from "../../lib/i18n";
 import { dayLabel } from "../../lib/mail";
 import { api, now } from "../../lib/store";
@@ -43,6 +43,8 @@ async function ask(more = false): Promise<void> {
   if (props.which === "search" && !word && !from.value && !has.value && !props.in) {
     found.value = [];
     next.value = null;
+    problem.value = null;
+    busy.value = false;
     return;
   }
   busy.value = true;
@@ -118,7 +120,8 @@ const why = (space: string): string => {
   const row = rowOf(space);
   return !row?.unread ? "" : row.namesMe ? t("gchat.namesYou") : t("gchat.home.fresh", { count: row.unread });
 };
-const total = computed(() => groups.value.reduce((sum, group) => sum + (rowOf(group.space)?.unread ?? 0), 0));
+/** Every chat with something unread, those whose messages aren't read into the page yet too. */
+const total = computed(() => side.value.rows.reduce((sum, row) => sum + (row.muted ? 0 : row.unread), 0));
 
 const composers = reactive<Record<string, InstanceType<typeof GComposer> | null>>({});
 function reply(space: string, act?: (box: InstanceType<typeof GComposer>) => void): void {
@@ -132,11 +135,15 @@ function actsIn(space: string): PaneActs {
   return {
     thread: (msg) => emit("thread", msg.thread, space),
     quote: (msg) => reply(space, (box) => box.quote(msg)),
-    draft: () => reply(space, (box) => box.draft()),
+    draft: boxOf(space).edit ? undefined : () => reply(space, (box) => box.draft()),
   };
 }
+const marking = ref(false);
 async function readAll(): Promise<void> {
-  for (const group of groups.value) if (!(await tried(() => api.gchatRead(group.space)))) return;
+  if (marking.value) return;
+  marking.value = true;
+  if ((await tried(api.gchatReadAll)) && props.which === "home") void ask();
+  marking.value = false;
 }
 const cont = (msgs: GChatMsg[], at: number): boolean => props.which === "home" && at > 0 && msgs[at - 1].user === msgs[at].user && msgs[at].at - msgs[at - 1].at < 5 * 60 * 1000;
 </script>
@@ -146,7 +153,7 @@ const cont = (msgs: GChatMsg[], at: number): boolean => props.which === "home" &
     <header class="fh">
       <template v-if="which === 'home'">
         <b>{{ t("gchat.home.title") }}</b><small v-if="total">{{ t("gchat.home.sum", { count: total }) }}</small><span class="g"></span>
-        <button v-if="groups.length" type="button" class="ab" data-h="btn" data-cut="3" @click="readAll"><Icon name="check" :size="12" />{{ t("gchat.home.readAll") }}</button>
+        <button v-if="total" type="button" class="ab" data-h="btn" data-cut="3" :disabled="marking" @click="readAll"><Spinner v-if="marking" :size="12" /><Icon v-else name="check" :size="12" />{{ t("gchat.home.readAll") }}</button>
       </template>
       <template v-else-if="which === 'mentions'"><b>{{ t("gchat.mentions.title") }}</b><small>{{ t("gchat.mentions.sub") }}</small></template>
       <template v-else>
@@ -161,6 +168,7 @@ const cont = (msgs: GChatMsg[], at: number): boolean => props.which === "home" &
     <div class="fl">
       <p v-if="problem" class="mid"><Icon name="info" :size="18" /><span>{{ problemText(problem) }}</span><button type="button" class="ab" data-h="btn" data-cut="3" @click="ask()">{{ t("gchat.again") }}</button></p>
       <p v-else-if="!found && busy" class="mid"><Spinner :size="16" /></p>
+      <p v-else-if="!groups.length && which === 'home' && total" class="mid"><Icon name="chat" :size="20" /><span>{{ t("gchat.home.sum", { count: total }) }}</span></p>
       <p v-else-if="!groups.length" class="mid"><Icon :name="which === 'home' ? 'check' : which === 'mentions' ? 'at' : 'search'" :size="20" /><span>{{ t(which === "home" ? "gchat.home.none" : which === "mentions" ? "gchat.mentions.none" : query?.trim() || from || has || props.in ? "gchat.search.none" : "gchat.search.start") }}</span></p>
       <div v-for="(group, nth) in groups" :key="group.space" class="cx">
         <i v-if="nth" class="cr" data-h="rule" aria-hidden="true"></i>

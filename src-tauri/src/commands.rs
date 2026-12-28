@@ -3748,7 +3748,7 @@ pub fn canvas_hide(app: AppHandle) {
 
 /* ---------- Google Chat (Settings › Integrations › Google Chat, its page; `core/gchat/`) ---------- */
 
-use crate::core::{GChatFound, GChatHeld, GChatTalk, GChatUnsent, GChatView};
+use crate::core::{GChatFound, GChatHeld, GChatTaken, GChatTalk, GChatUnsent, GChatView};
 use crate::gchat::Problem as ChatProblem;
 
 /// A Google Chat call that may wait on Google (or the user, in a dialog): off the main thread. Its
@@ -3820,6 +3820,12 @@ pub async fn gchat_thread(app: AppHandle, thread: String) -> Result<GChatTalk, C
 #[tauri::command]
 pub async fn gchat_read(app: AppHandle, space: String, from: Option<String>) -> Result<(), ChatProblem> {
     gchat_off_thread(app, move |core| core.gchat_read(&space, from.as_deref())).await
+}
+
+/// Every chat with something unread, read; the muted ones stay.
+#[tauri::command]
+pub async fn gchat_read_all(app: AppHandle) -> Result<(), ChatProblem> {
+    gchat_off_thread(app, move |core| core.gchat_read_all()).await
 }
 
 #[tauri::command]
@@ -4110,11 +4116,11 @@ pub async fn gchat_search(app: AppHandle, query: String, space: Option<String>, 
 
 /// Files the user picks in the system's dialog, held in memory until the message goes.
 #[tauri::command]
-pub async fn gchat_attach_pick(app: AppHandle) -> Result<Vec<GChatHeld>, ChatProblem> {
+pub async fn gchat_attach_pick(app: AppHandle) -> Result<GChatTaken, ChatProblem> {
     let dialogs = app.clone();
     gchat_off_thread(app, move |core| {
         let picked = dialogs.dialog().file().set_title(t!("core.dialog.gchatAttach")).blocking_pick_files().unwrap_or_default();
-        core.gchat_attach(picked.into_iter().filter_map(|file| file.into_path().ok()).collect())
+        Ok(core.gchat_attach(picked.into_iter().filter_map(|file| file.into_path().ok()).collect()))
     })
     .await
 }

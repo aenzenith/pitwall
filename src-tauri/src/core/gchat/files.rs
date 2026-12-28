@@ -19,6 +19,14 @@ const HELD_MOST: u64 = 2 * FILE_BYTES;
 /// Where Google keeps faces, company emojis and the GIFs it hands out.
 const HOSTS: [&str; 5] = ["googleusercontent.com", "ggpht.com", "gstatic.com", "media.tenor.com", "c.tenor.com"];
 
+/// What came of the files picked: those held for the message, and the names of those left out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Taken {
+    pub held: Vec<HeldView>,
+    pub left: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HeldView {
@@ -122,22 +130,19 @@ fn google_picture(url: &str) -> bool {
 }
 
 impl Core {
-    /// Files the user picked or dropped, read into memory for a message.
-    pub fn gchat_attach(&self, paths: Vec<PathBuf>) -> Result<Vec<HeldView>, Problem> {
-        let mut taken = Vec::new();
+    /// Files the user picked, read into memory for a message; one too big, or that can't be read,
+    /// is named and holds none of the others back.
+    pub fn gchat_attach(&self, paths: Vec<PathBuf>) -> Taken {
+        let mut taken = Taken::default();
         for path in paths {
-            let Ok(about) = std::fs::metadata(&path) else { continue };
-            if !about.is_file() {
-                continue;
-            }
             let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-            if about.len() > FILE_BYTES.min(locked(&self.gchat.files).room()) {
-                return if taken.is_empty() { Err(Problem::TooBig) } else { Ok(taken) };
+            let fits = std::fs::metadata(&path).is_ok_and(|about| about.is_file() && about.len() <= FILE_BYTES.min(locked(&self.gchat.files).room()));
+            match fits.then(|| crate::files::read_regular(&path, FILE_BYTES)).flatten() {
+                Some(bytes) => taken.held.push(locked(&self.gchat.files).put(&name, kind_of(&name).into(), bytes)),
+                None => taken.left.push(name),
             }
-            let Some(bytes) = crate::files::read_regular(&path, FILE_BYTES) else { continue };
-            taken.push(locked(&self.gchat.files).put(&name, kind_of(&name).into(), bytes));
         }
-        Ok(taken)
+        taken
     }
 
     /// A file the page was handed (pasted, or dropped on it).

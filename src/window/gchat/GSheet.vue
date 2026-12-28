@@ -101,8 +101,12 @@ const emojiName = ref("");
 async function pickEmoji(): Promise<void> {
   problem.value = "";
   try {
-    const [file] = await api.gchatAttachPick();
-    if (!file) return;
+    const { held: taken, left } = await api.gchatAttachPick();
+    const [file] = taken;
+    if (!file) {
+      if (left.length) problem.value = t("gchat.emojis.tooBig");
+      return;
+    }
     if (!file.kind.startsWith("image/") || file.size > 256 * 1024) {
       void api.gchatAttachDrop(file.token);
       problem.value = t("gchat.emojis.tooBig");

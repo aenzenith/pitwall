@@ -6391,6 +6391,7 @@
   "gchat.talk.offline": "无法连接到 Google。你发送的消息会等到恢复连接后再发出。",
   "gchat.talk.offRecord": "历史记录已关闭：这里的消息会在 24 小时后消失。",
   "gchat.talk.notHere": "在此聊天中找不到这条消息。",
+  "gchat.talk.refused": "Google 拒绝了 Pitwall 的访问，因此收不到新消息。",
   "gchat.thread.title": "消息串",
   "gchat.thread.count": {
     "other": "{count} 条回复"
@@ -6471,6 +6472,8 @@
   "gchat.box.quoting": "正在引用 {name}",
   "gchat.box.drop": "拖到这里添加附件",
   "gchat.box.dropFile": "移除 {name}",
+  "gchat.box.forwarding": "要转发的消息",
+  "gchat.box.left": "未能添加：{names}。文件可能太大或无法读取。",
   "gchat.insert.project": "项目",
   "gchat.insert.findCard": "查找卡片",
   "gchat.insert.findCommit": "查找 Commit",

@@ -1192,6 +1192,7 @@ pub fn run() {
             commands::gchat_older,
             commands::gchat_thread,
             commands::gchat_read,
+            commands::gchat_read_all,
             commands::gchat_read_thread,
             commands::gchat_feed,
             commands::gchat_edit,

@@ -84,6 +84,27 @@
         "ja": "自分が送ったメールへの返信が正しい相手に届き、大きすぎて添付できないファイルは名前で知らせます。",
         "zh-Hans": "回复自己发出的邮件时，会发给正确的人；太大而无法添加的文件也会列出名字。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Google Chat, smoothed out",
+        "tr": "Google Chat'in pürüzleri giderildi",
+        "de": "Google Chat läuft runder",
+        "es": "Google Chat, más pulido",
+        "ru": "Google Chat работает ровнее",
+        "ja": "Google Chatの細かな不具合を修正",
+        "zh-Hans": "Google Chat 更顺手了"
+      },
+      "body": {
+        "en": "Older messages always load, the @ list names the right person, and your drafts and settings no longer get lost.",
+        "tr": "Eski mesajlar her zaman yükleniyor, @ listesi doğru kişiyi ekliyor, taslakların ve ayarların da kaybolmuyor.",
+        "de": "Ältere Nachrichten laden immer, die @-Liste nennt die richtige Person, und Entwürfe und Einstellungen gehen nicht mehr verloren.",
+        "es": "Los mensajes antiguos siempre se cargan, la lista de @ nombra a la persona correcta y tus borradores y ajustes ya no se pierden.",
+        "ru": "Старые сообщения всегда загружаются, список @ подставляет нужного человека, а черновики и настройки больше не теряются.",
+        "ja": "古いメッセージが必ず読み込まれ、@ の一覧は正しい相手を選び、下書きや設定が消えることもなくなりました。",
+        "zh-Hans": "较早的消息总能加载，@ 列表会选对人，草稿和设置也不会再丢失。"
+      }
     }
   ]
 }

@@ -40,7 +40,11 @@ function openThread(name: string, space = picked.value ?? ""): void {
   beside.value = "thread";
 }
 watch(picked, () => beside.value === "thread" && threadIn.value !== picked.value && (beside.value = null));
-watch(place, () => beside.value === "info" && place.value !== "talk" && (beside.value = null));
+watch(place, () => {
+  if (beside.value === "info" && place.value !== "talk") beside.value = null;
+  // One opened from the lists, and then a chat it isn't in.
+  if (beside.value === "thread" && place.value === "talk" && threadIn.value !== picked.value) beside.value = null;
+});
 const withSide = computed(() => (beside.value === "thread" && !!thread.value) || (beside.value === "info" && place.value === "talk" && !!picked.value));
 
 /* It opens and shuts by its width, the chat giving up that room as it goes; what it holds is laid
