@@ -10,7 +10,7 @@ import Marquee from "../components/Marquee.vue";
 import MutedMark from "../components/MutedMark.vue";
 import ServerDot from "../components/ServerDot.vue";
 import Spinner from "../components/Spinner.vue";
-import { agentKey, ago, claudeLine, gitLine, meta, namesAgent, rowAgent, rowSession, shortcutLabel } from "../lib/format";
+import { agentKey, ago, gitLine, meta, namesAgent, rowAgent, shortcutLabel, turnLine } from "../lib/format";
 import { rowKey, useGroupReorder } from "../lib/groupReorder";
 import { useHudWindow } from "../lib/hud/bare";
 import { projectTick } from "../lib/hud/tick";
@@ -24,7 +24,7 @@ import { rowKeys } from "../lib/rows";
 import { enterKey } from "../lib/platform";
 import { api, connectFuel, connectUpdate, fuel, now, snapshot, update, visible } from "../lib/store";
 import { applyDrop, teamOf, teams } from "../lib/teams";
-import type { Project } from "../lib/types";
+import type { Agent, Project, Turn } from "../lib/types";
 import FuelStrip from "./FuelStrip.vue";
 import MissedList from "./MissedList.vue";
 import QuietBanner from "./QuietBanner.vue";
@@ -57,17 +57,35 @@ const all = computed(() => snapshot.value?.projects ?? []);
 const projects = computed(() => (snapshot.value?.settings.barProjects === "all" ? all.value : all.value.filter((p) => p.favourite || atWork(p))));
 /** A turn held while it was quiet is listed under what was missed, not here a second time. */
 const held = computed(() => new Set(missed.value.filter((entry) => waits(entry.kind)).map((entry) => entry.path)));
-const waiting = computed(() => projects.value.filter((p) => p.claude && !held.value.has(p.path)));
+/** A session that waits on you; `session` is null for a wait read with no session listed for it. */
+type Waiting = { key: string; path: string; name: string; session: string | null; agent: Agent; turn: Turn; tool?: string };
+/** Each session that waits, a row of its own as the head's count has them, a project's newest first.
+ * The projects folder's agents too (`Snapshot.root`), under its folder's name: counted as a
+ * project's, they are named here as well. */
+const waiting = computed(() =>
+  [...projects.value, ...(snapshot.value?.root ? [snapshot.value.root] : [])].flatMap((p): Waiting[] => {
+    const own = p.claude;
+    if (!own || held.value.has(p.path)) return [];
+    const sessions = p.claudeSessions.filter((session) => session.phase === "waiting");
+    if (!sessions.length) return [{ key: p.path, path: p.path, name: p.name, session: null, agent: "claude", turn: own }];
+    return sessions
+      .map((each) => ({ key: `${p.path}\n${each.id}`, path: p.path, name: p.name, session: each.id, agent: each.agent, turn: each.turn ?? own, tool: each.tool }))
+      .sort((a, b) => b.turn.at - a.turn.at);
+  }),
+);
+function openWaiting(row: Waiting): void {
+  void (row.session ? api.revealClaude(row.path, row.session) : api.openClaude(row.path));
+}
 /** The card's head says who waits: Claude, as it always did, another agent by its name when it
  * alone waits, the agents together when more than one does. Its look stays as it is. */
 const waitingLabel = computed(() => {
-  const who = [...new Set(waiting.value.map((project) => rowAgent(project) ?? "claude"))];
+  const who = [...new Set(waiting.value.map((row) => row.agent))];
   return who.length > 1 ? t("popover.claudeWaiting.agents") : t(agentKey("popover.claudeWaiting", who[0] ?? "claude"));
 });
 const summary = computed(() => {
   const s = snapshot.value;
   if (!s || s.projects.length === 0) return t("popover.noProjects");
-  const parts = [t("popover.running", { count: s.running })];
+  const parts = [t("flag.servers", { count: s.running })];
   if (s.waiting > 0) parts.push(t("popover.waiting", { count: s.waiting }));
   // Posta's new mail written to the user, while it is on.
   const mail = s.settings.integrations?.mail?.on ? (s.mail?.fresh ?? 0) : 0;
@@ -113,7 +131,7 @@ function rowTick(project: Project): { state: string | undefined; agent: string |
 
 /** Whose card waits: one agent's tone, Claude's while more than one waits. */
 const waitTone = computed(() => {
-  const who = new Set(waiting.value.map((project) => rowAgent(project) ?? "claude"));
+  const who = new Set(waiting.value.map((row) => row.agent));
   return who.size === 1 ? [...who][0] : "claude";
 });
 
@@ -122,10 +140,8 @@ const TOOL = "\uE000";
 
 /** A permission's wait names its tool (the hook's `tool_name`, nothing more), apart from the words
  * round it; any other wait is its line as before. */
-function waitParts(project: Project): { before: string; tool: string; after: string } | null {
-  const turn = project.claude;
-  const tool = turn?.kind === "permission" ? rowSession(project)?.tool : undefined;
-  if (!turn || !tool) return null;
+function waitParts({ turn, tool }: Waiting): { before: string; tool: string; after: string } | null {
+  if (turn.kind !== "permission" || !tool) return null;
   const [before = "", after = ""] = t("sessions.status.permissionTool", { tool: TOOL, duration: ago(turn.at, now.value) }).split(TOOL);
   return { before, tool, after };
 }
@@ -324,16 +340,16 @@ onBeforeUnmount(() => {
     <section v-if="waiting.length" class="claude" data-h="card" :data-tone="waitTone" data-cut="6" data-scrolls :aria-label="waitingLabel">
       <div :class="['claude-label', waitTone !== 'claude' && `is-${waitTone}`]"><span data-h="dot" :data-tone="waitTone" data-pulse aria-hidden="true"></span>{{ waitingLabel }}</div>
       <div class="claude-rows" data-h="list">
-        <button v-for="project in waiting" :key="project.path" type="button" class="claude-row" data-h="row" @click="api.openClaude(project.path)">
-          <span :class="['claude-mark', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]" aria-hidden="true"><AgentMark :agent="rowAgent(project) ?? 'claude'" :size="13" /></span>
+        <button v-for="row in waiting" :key="row.key" type="button" class="claude-row" data-h="row" @click="openWaiting(row)">
+          <span :class="['claude-mark', row.agent !== 'claude' && `is-${row.agent}`]" aria-hidden="true"><AgentMark :agent="row.agent" :size="13" /></span>
           <span class="claude-text">
-            <span class="claude-name">{{ project.name }}</span>
-            <span :class="['claude-what', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]">
-              <template v-if="waitParts(project)">{{ waitParts(project)?.before }}<span class="tool">{{ waitParts(project)?.tool }}</span>{{ waitParts(project)?.after }}</template>
-              <template v-else>{{ claudeLine(project, now) }}</template>
+            <span class="claude-name">{{ row.name }}</span>
+            <span :class="['claude-what', row.agent !== 'claude' && `is-${row.agent}`]">
+              <template v-if="waitParts(row)">{{ waitParts(row)?.before }}<span class="tool">{{ waitParts(row)?.tool }}</span>{{ waitParts(row)?.after }}</template>
+              <template v-else>{{ turnLine(row.turn, now) }}</template>
             </span>
           </span>
-          <span :class="['claude-open', rowAgent(project) !== 'claude' && `is-${rowAgent(project)}`]">{{ t("common.open") }} <Icon name="chevron" :size="12" /></span>
+          <span :class="['claude-open', row.agent !== 'claude' && `is-${row.agent}`]">{{ t("common.open") }} <Icon name="chevron" :size="12" /></span>
         </button>
       </div>
     </section>

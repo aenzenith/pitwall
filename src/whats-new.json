@@ -67,6 +67,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "The same waiting count everywhere",
+        "tr": "Bekleyen sayısı her yerde aynı",
+        "de": "Überall dieselbe Zahl der Wartenden",
+        "es": "El mismo número de sesiones en espera en todas partes",
+        "ru": "Число ожидающих везде одинаковое",
+        "ja": "待っている数がどこでも同じに",
+        "zh-Hans": "各处显示的等待数一致了"
+      },
+      "body": {
+        "en": "The menu bar, the sidebar and the Overview now all count the sessions that wait on you, and the menu bar lists each one.",
+        "tr": "Menü çubuğu, kenar çubuğu ve Genel bakış artık seni bekleyen oturumları sayıyor. Menü çubuğu her birini ayrı satırda gösteriyor.",
+        "de": "Menüleiste, Seitenleiste und Übersicht zählen jetzt alle die Sitzungen, die auf dich warten. Die Menüleiste zeigt jede einzeln.",
+        "es": "La barra de menús, la barra lateral y el Resumen cuentan ahora las sesiones que te esperan, y la barra de menús muestra cada una.",
+        "ru": "Строка меню, боковая панель и Обзор теперь считают сессии, которые ждут вас, а в строке меню видна каждая.",
+        "ja": "メニューバー、サイドバー、概要のどれもが、あなたを待っているセッションを数えます。メニューバーには一つずつ並びます。",
+        "zh-Hans": "菜单栏、侧边栏和概览现在统计的都是等着你的会话，菜单栏里会逐个列出。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Mail tells you when a message didn't go",
         "tr": "Gidemeyen posta artık haber veriliyor",
         "de": "Mail meldet, wenn etwas nicht hinausging",

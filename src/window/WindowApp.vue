@@ -39,7 +39,6 @@ import { cardOf, connectNight, going, nightOpen, over, reviewing, reviewNext, su
 import { connectCaptures } from "../lib/beforeAfter";
 import { api, board, connectBoard, connectDeps, connectFuel, connectLaps, connectSessions, connectUpdate, deps, fuel, laps, loadBoard, loadSessions, now, panelPlace, sessions, snapshot, update, visible } from "../lib/store";
 import { lapAsked, lapNewIn } from "../lib/laps";
-import { radio } from "../lib/overview";
 import { applyDrop, createTeam, deleteTeam, leaveTeam, looseProjects, membersOf, moveToTeam, nudgeTeam, renameTeam, startTeam, stopTeam, teamAsk, teamOf, teams, teamState } from "../lib/teams";
 import type { Agent, Card, Project, Team } from "../lib/types";
 import NightGround from "./night/NightGround.vue";
@@ -550,7 +549,10 @@ watch(
   { immediate: true },
 );
 
+/** A filter's count: its projects, but what waits on the user is counted in sessions, as everywhere
+ * (`Snapshot.waiting`), so it may be more than the rows it lists. */
 function count(id: Filter): number {
+  if (id === "waiting") return snapshot.value?.waiting ?? 0;
   const f = filters.find((x) => x.id === id);
   return f ? projects.value.filter(f.test).length : 0;
 }
@@ -1266,8 +1268,8 @@ function server(project: Project): string {
         <nav :aria-label="t('overview.nav')" class="nav home">
           <button data-h="row" type="button" :class="{ on: view === 'overview' }" :aria-current="view === 'overview' ? 'page' : undefined" @click="turnTo('overview')">
             <Icon name="gauge" /> <span class="nav-label">{{ t("overview.nav") }}</span>
-            <!-- What calls for you on the Overview's radio: waits, crashes, cards to review, held commands. -->
-            <span v-if="radio.length" class="count hot">{{ radio.length }}</span>
+            <!-- The sessions that wait on you, as every surface counts them (`Snapshot.waiting`). -->
+            <span v-if="snapshot?.waiting" class="count hot" :aria-label="t('popover.waiting', { count: snapshot.waiting })">{{ snapshot.waiting }}</span>
           </button>
         </nav>
         <nav :aria-label="t('window.filters')" class="nav filters">
@@ -1571,6 +1573,8 @@ function server(project: Project): string {
           <template v-if="hiddenCount && !query.trim()">
             <p>{{ t("window.favouritesHidden") }}</p>
           </template>
+          <!-- Only the projects folder's agents wait: it is no row of the list, so it is named here. -->
+          <button v-else-if="filter === 'waiting' && !query.trim() && snapshot?.root?.claude" type="button" class="control" data-h="btn" @click="api.openClaude(snapshot.root.path)">{{ snapshot.root.name }} · {{ claudeState(snapshot.root, now) }}</button>
           <template v-else-if="projects.length">
             <p>{{ t("window.noMatch") }}</p>
           </template>

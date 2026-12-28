@@ -46,12 +46,14 @@ const listed = computed(() => (unfolded.value && !strip.value ? [...rows.value.s
  * stays the same whichever are shown. */
 const letters = computed(() => codes(projects.value));
 
-/** The counts as the menu bar writes them: the servers that run, the Claude sessions at work. */
+/** The counts as the menu bar writes them: the servers that run, the agents' sessions at work, the
+ * projects folder's too. */
 const running = computed(() => snapshot.value?.running ?? 0);
-const working = computed(() => projects.value.reduce((sum, project) => sum + project.claudeSessions.filter((session) => session.phase === "working").length, 0));
+const atWorkNow = computed(() => [...projects.value, ...(snapshot.value?.root ? [snapshot.value.root] : [])].flatMap((project) => project.claudeSessions).filter((session) => session.phase === "working"));
+const working = computed(() => atWorkNow.value.length);
 /** The count said aloud, each agent's sessions at work in its own words: Claude's alone as before. */
 const workingLabel = computed(() =>
-  AGENT_ORDER.map((agent) => [agent, projects.value.reduce((sum, project) => sum + project.claudeSessions.filter((session) => session.phase === "working" && session.agent === agent).length, 0)] as const)
+  AGENT_ORDER.map((agent) => [agent, atWorkNow.value.filter((session) => session.agent === agent).length] as const)
     .filter(([, count]) => count > 0)
     .map(([agent, count]) => t(agentKey("core.tray.working", agent), { count }))
     .join(", "),
@@ -360,7 +362,7 @@ onBeforeUnmount(() => {
       <!-- The head: the window is dragged by it. -->
       <header class="head" @mousedown="drag">
         <span class="glyph"><PitwallGlyph :size="15" /></span>
-        <span v-if="running" class="count run" role="img" :aria-label="t('popover.running', { count: running })">{{ running }}</span>
+        <span v-if="running" class="count run" role="img" :aria-label="t('flag.servers', { count: running })">{{ running }}</span>
         <span v-if="working" class="count claude" role="img" :aria-label="workingLabel">{{ working }}</span>
         <span class="grow"></span>
         <span v-for="share in shares" :key="share.agent" :class="['share', { low: share.low, stale: share.stale, marked }]" role="img" :aria-label="share.label">
@@ -622,7 +624,7 @@ html[data-platform="linux"][data-surface="tower"] body {
 
 /* The name gives way first, down to what still tells the project; then the state does. */
 .name {
-  flex: 1 1000 auto;
+  flex: 1 1 0;
   min-width: 56px;
   font-size: 12.5px;
   white-space: nowrap;

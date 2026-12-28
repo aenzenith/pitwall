@@ -1154,7 +1154,8 @@ mod menu {
     /// (id, label) for each line between the fixed ones; a heading has no id.
     fn lines(snapshot: &Snapshot) -> Vec<(String, String)> {
         let mut lines = Vec::new();
-        let waiting: Vec<_> = snapshot.projects.iter().filter(|p| p.claude.is_some()).take(MAX_PROJECTS).collect();
+        // The projects folder's agents too (`core/root.rs`), under its folder's name.
+        let waiting: Vec<_> = snapshot.projects.iter().chain(snapshot.root.as_ref().map(|root| &root.view)).filter(|p| p.claude.is_some()).take(MAX_PROJECTS).collect();
         let running: Vec<_> = snapshot.projects.iter().filter(|p| p.claude.is_none() && p.status == "running").take(MAX_PROJECTS).collect();
 
         for (heading, projects) in [(t!("window.filter.waiting"), waiting), (t!("window.filter.running"), running)] {
@@ -1243,6 +1244,10 @@ mod menu {
             QUIT => crate::flag::request_quit(app),
             _ => {
                 if let (Some(path), Some(state)) = (id.strip_prefix(PROJECT), app.try_state::<AppState>()) {
+                    // Under "Bakılacaklar", the session that waits there, as the popover's row does.
+                    if state.core.waits_at(path) {
+                        return state.core.open_claude(path);
+                    }
                     match state.core.settings().open_outside(path) {
                         "editor" => state.core.open_editor(path),
                         target => super::reveal_outside(app, path, target),

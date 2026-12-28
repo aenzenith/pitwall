@@ -22,6 +22,7 @@ use super::super::activity::DayFigures;
 use super::super::assistant::undo;
 use super::super::board::Column;
 use super::super::gchat::Reach;
+use super::super::laps::RunResult;
 use super::tools::{refused, text, Outcome};
 use super::*;
 use crate::claude::{SessionPhase, TurnKind};
@@ -55,6 +56,8 @@ const GIT_COMMITS: usize = 100;
 const GIT_PATHS: usize = 60;
 /// The pages `app_show` brings up.
 const PAGES: [&str; 7] = ["overview", "board", "sessions", "laps", "fuel", "today", "checkpoint"];
+/// How far ahead a meeting waits on the user, as the window's list has it (assistant/waiting.ts).
+const MEETING_AHEAD_MS: u64 = 60 * 60_000;
 /// The tasks `clickup_tasks` tells of a list at most, and the longest description `clickup_task`
 /// hands over.
 const TASKS_MOST: usize = 100;
@@ -569,39 +572,54 @@ impl Core {
     /// What waits on the user, project by project.
     fn pilot_attention(&self) -> Outcome {
         let snapshot = self.snapshot();
-        let names = names_apart(&snapshot.projects);
+        let mut names = names_apart(&snapshot.projects);
         let board = self.board();
+        // A turn that ended and whose card stands in review is that card's alone, as in the list.
+        let reviewed: HashSet<&str> = board.cards.iter().filter(|card| card.column == Column::Review).filter_map(|card| card.session.as_deref()).collect();
         let mut lines = Vec::new();
-        for (project, name) in snapshot.projects.iter().zip(&names) {
+        let mut count = 0;
+        // The projects folder's own sessions wait as a project's do.
+        let root = snapshot.root.as_ref().map(|root| &root.view);
+        names.extend(root.map(|root| format!("{} (the projects folder)", root.name)));
+        for (project, name) in snapshot.projects.iter().chain(root).zip(&names) {
             let mut parts: Vec<String> = Vec::new();
             for session in &project.claude_sessions {
                 if session.phase == SessionPhase::Working {
                     continue;
                 }
                 match session.turn.map(|turn| turn.kind) {
-                    Some(TurnKind::Permission | TurnKind::Asking | TurnKind::Finished) => parts.push(format!("{} {}", session.agent.name(), standing(session))),
+                    Some(TurnKind::Finished) if reviewed.contains(session.id.as_str()) => {}
+                    Some(TurnKind::Permission | TurnKind::Asking | TurnKind::Finished) => {
+                        count += 1;
+                        parts.push(format!("{} {}", session.agent.name(), standing(session)));
+                    }
                     None => {}
                 }
             }
             if project.status == "crashed" {
+                count += 1;
                 parts.push("its server crashed".into());
             }
             let held = project.commands.iter().filter(|command| command.held.is_some()).count();
+            count += held;
             if held > 0 {
                 parts.push(format!("{held} commands wait for the user's go-ahead"));
             }
             let review = board.cards.iter().filter(|card| card.path == project.path && card.column == Column::Review).count();
+            count += review;
             if review > 0 {
                 parts.push(format!("{review} cards in review"));
             }
             // The checkpoint's, as its page counts them: a red run the user didn't hide, and the
             // reviews asked of the user.
             if let Some(code) = snapshot.code.iter().find(|code| code.path == project.path) {
-                match code.run.as_ref().map(|run| run.state) {
-                    Some(crate::hosts::RunState::Failed) if !code.hidden => parts.push("its CI run is red".into()),
-                    Some(crate::hosts::RunState::Nostart) if !code.hidden => parts.push("its CI run didn't start".into()),
-                    _ => {}
-                }
+                let red = match code.run.as_ref().map(|run| run.state) {
+                    Some(crate::hosts::RunState::Failed) if !code.hidden => Some("its CI run is red"),
+                    Some(crate::hosts::RunState::Nostart) if !code.hidden => Some("its CI run didn't start"),
+                    _ => None,
+                };
+                count += usize::from(red.is_some()) + code.asks.len();
+                parts.extend(red.map(String::from));
                 if !code.asks.is_empty() {
                     parts.push(format!("{} reviews asked of the user", code.asks.len()));
                 }
@@ -610,8 +628,47 @@ impl Core {
                 lines.push(format!("{name} — {}", parts.join(" · ")));
             }
         }
-        let count = lines.len();
-        let text = if lines.is_empty() { "Nothing waits on the user.".to_string() } else { lines.join("\n") };
+        // The laps are apart from every project: one that waits on the user, and one whose newest
+        // result not looked at is a failure.
+        for lap in &self.laps_state().laps {
+            let what = match &lap.running {
+                Some(run) => match &run.permission {
+                    Some(tool) => format!("waits on a permission ({tool})"),
+                    None if run.asking => "asks the user a question".into(),
+                    None => continue,
+                },
+                None => match lap.last.iter().rev().find(|run| run.unread && run.result.is_some()) {
+                    Some(run) if run.result == Some(RunResult::Failed) => "its last run failed, not looked at yet".into(),
+                    _ => continue,
+                },
+            };
+            count += 1;
+            lines.push(format!("The lap \"{}\" ({}) — {what}", lap.lap.name, lap.project.as_deref().unwrap_or(&lap.folder)));
+        }
+        // An agent's message that waits for a yes is the user's to answer whatever Delta may read;
+        // the meetings, the mail and the chat only while its switch for each is on.
+        let gchat = snapshot.gchat.as_ref().filter(|_| snapshot.settings.integrations.gchat.on);
+        if let Some(chat) = gchat.filter(|chat| chat.asks > 0) {
+            count += 1;
+            lines.push(format!("Google Chat — {} messages of an agent's wait for the user's yes", chat.asks));
+        }
+        if self.pilot_read_off(Source::Calendar).is_none() {
+            let now = crate::registry::now_ms();
+            for meeting in snapshot.meetings.iter().filter(|meeting| meeting.end > now && meeting.start <= now + MEETING_AHEAD_MS) {
+                count += 1;
+                let when = if meeting.start <= now { "under way".to_string() } else { format!("in {} min", (meeting.start - now).div_ceil(60_000)) };
+                lines.push(format!("The calendar — a meeting {when}: {}", meeting.title));
+            }
+        }
+        if let Some(fresh) = snapshot.mail.as_ref().map(|mail| mail.fresh).filter(|fresh| *fresh > 0 && self.pilot_read_off(Source::Mail).is_none()) {
+            count += 1;
+            lines.push(format!("Mail — {fresh} new"));
+        }
+        if let Some(fresh) = gchat.map(|chat| chat.fresh).filter(|fresh| *fresh > 0 && self.pilot_read_off(Source::GChat).is_none()) {
+            count += 1;
+            lines.push(format!("Google Chat — {fresh} new messages for the user"));
+        }
+        let text = if lines.is_empty() { "Nothing waits on the user.".to_string() } else { format!("{count} in all.\n{}", lines.join("\n")) };
         (Reply::ok(text), CallResult::Pilot { count })
     }
 

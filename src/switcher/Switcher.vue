@@ -445,6 +445,7 @@ function openPage(page: Page): void {
 
 /** A filter's count, as the sidebar shows it. */
 function pageCount(page: PageEntry): number {
+  if (page.id === "waiting") return snapshot.value?.waiting ?? 0;
   return (snapshot.value?.projects ?? []).filter(page.test ?? (() => true)).length;
 }
 

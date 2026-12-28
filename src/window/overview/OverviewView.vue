@@ -93,7 +93,7 @@ const date = computed(() => {
 });
 
 const workingCount = computed(() => lanes.value.reduce((n, lane) => n + lane.agents.filter((agent) => agent.state === "working").length, 0));
-const waitCount = computed(() => lanes.value.reduce((n, lane) => n + lane.agents.filter((agent) => isWait(agent.state)).length, 0));
+const waitCount = computed(() => snapshot.value?.waiting ?? 0);
 const serverCount = computed(() => lanes.value.filter((lane) => lane.serving === "running").length);
 const crashCount = computed(() => lanes.value.filter((lane) => lane.serving === "crashed").length);
 

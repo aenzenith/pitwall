@@ -271,10 +271,13 @@ function agentMenu(event: MouseEvent): void {
 
 const query = ref("");
 const q = computed(() => query.value.trim().toLowerCase());
-/** The sessions the project and the agent picked and the search leave, the listed projects' alone
- * (a folder outside them has none here); the shelves pick from these. */
+/** A listed project's session, or one of the projects folder's own (`Snapshot.root`), which is
+ * followed and counted as a project's is; another folder's has none here. */
+const listed = (row: SessionRow): boolean => row.path !== null || (!!snapshot.value?.root && row.folder === snapshot.value.root.path);
+/** The sessions the project and the agent picked and the search leave; the shelves pick from
+ * these. */
 const scoped = computed(() =>
-  all.value.filter((row) => (scope.value ? row.path === scope.value : row.path !== null) && (!agentShown.value || row.agent === agentShown.value) && matches(row, q.value)),
+  all.value.filter((row) => (scope.value ? row.path === scope.value : listed(row)) && (!agentShown.value || row.agent === agentShown.value) && matches(row, q.value)),
 );
 
 /** The group the shelf shows, while it is there. */
@@ -488,7 +491,7 @@ function rowMenu(event: MouseEvent, id: string): void {
       ],
     },
     "separator",
-    { text: t("sessions.openProject"), action: () => openProject(id) },
+    { text: t("sessions.openProject"), enabled: row.path !== null, action: () => openProject(id) },
   ]);
 }
 
@@ -618,7 +621,7 @@ const noneText = computed(() => {
 /** The sessions in folders outside the listed projects are left out: how many, under every
  * project's (a project picked says whose are shown). */
 const hiddenText = computed(() => {
-  const count = scope.value ? 0 : all.value.filter((row) => row.path === null).length;
+  const count = scope.value ? 0 : all.value.filter((row) => !listed(row)).length;
   return count ? t("sessions.hiddenCount", { count }) : "";
 });
 

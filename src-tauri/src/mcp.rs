@@ -827,7 +827,8 @@ pub const PILOT_TOOLS: &[Tool] = &[
         name: "attention",
         description: "What waits on the user now, across every project: sessions asking a question or waiting on a permission (the tool \
                       by its name), turns that ended and weren't looked at, cards in review, servers that crashed, commands held for the \
-                      user's go-ahead. Use this when the user asks what needs them.",
+                      user's go-ahead, laps that wait or failed, agents' chat messages waiting for a yes; meetings within the hour \
+                      and new mail and messages while their switches are on. Use this when the user asks what needs them.",
         acts: false,
         default_on: true,
         arguments: || json!({}),

@@ -82,6 +82,15 @@ pub struct ProjectView {
     pub muted: bool,
 }
 
+impl ProjectView {
+    /// How many of its sessions wait on you: with a permission, a question or a finished turn not
+    /// seen yet. A wait read with no session listed for it (Claude Code without the hook) is one.
+    fn waits(&self) -> usize {
+        let told = self.claude_sessions.iter().filter(|session| session.phase == SessionPhase::Waiting).count();
+        told.max(usize::from(self.claude.is_some()))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -89,7 +98,10 @@ pub struct Snapshot {
     /// The projects folder, while it is set and isn't a listed project (`root.rs`): its tabs and
     /// its agents' sessions, as a project's, and no server, commands or Git line.
     pub root: Option<super::root::RootView>,
+    /// The listed projects whose dev server runs.
     pub running: usize,
+    /// The sessions that wait on you (`ProjectView::waits`), the projects folder's too: the one
+    /// number every window, the menu bar and the tray's tip say as "waiting on you".
     pub waiting: usize,
     pub crashed: usize,
     /// A server crashed since the popover was last opened.
@@ -313,7 +325,7 @@ pub(super) fn build_snapshot(inner: &Inner) -> Snapshot {
     Snapshot {
         running: projects.iter().filter(|p| p.status == "running").count(),
         // The projects folder's agents wait on the user as a project's do.
-        waiting: projects.iter().chain(root.as_ref().map(|root| &root.view)).filter(|p| p.claude.is_some()).count(),
+        waiting: projects.iter().chain(root.as_ref().map(|root| &root.view)).map(ProjectView::waits).sum(),
         crashed: projects.iter().filter(|p| p.status == "crashed").count(),
         crash_unseen: inner.crash_unseen,
         claude_hook: inner.hook(Agent::Claude).installed(),

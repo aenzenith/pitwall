@@ -202,6 +202,12 @@ impl Core {
         self.open_waiting(path, None);
     }
 
+    /// Whether an agent waits on you at `path`, a listed project or the projects folder.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub fn waits_at(&self, path: &str) -> bool {
+        self.lock().waiting.contains_key(path)
+    }
+
     /// `open_claude` among `agent`'s sessions only (a click on that agent's banner, a line of the
     /// quiet list); none: any agent's. A lap's run that waits there (`lap_waits`; the laps'
     /// sessions are in no project's list) comes up in its dialog, where its terminal is.
