@@ -1257,6 +1257,7 @@ void main(){
         it.sheetEl = it.kind === "sheet" || it.kind === "pane" ? el : el.parentElement && el.parentElement.closest("[data-h=sheet],[data-h=pane]");
         it.inSheet = it.kind === "sheet" || it.kind === "pane" ? (el.parentElement && el.parentElement.closest("[data-h=sheet],[data-h=pane]")) || null : null;
         it.clipEl = clipOf(el, it.root);
+        it.cutBy = it.clipEl ? cutters(el, it.clipEl, it.root) : null;
         it.listEl = (it.kind === "row" || it.kind === "card") && el.parentElement ? el.parentElement.closest("[data-h=list]") : null;
         placeOf(it);
         it.scanned = true;
@@ -1349,6 +1350,41 @@ void main(){
     }
     return null;
   }
+  /** The boxes round the one that cuts an element off (`first`) that cut it too, up to its root: the
+   * board's own body round a column's, scrolled sideways. Null for none, as nearly always. One the
+   * page cuts nothing with (a positioned element held by a box further out) is left out. */
+  function cutters(el, first, root) {
+    let out = null, past = false, held = 0; // held: 1 an absolute box's own, 2 a fixed one's
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const f = factOf(n);
+      if (f.pos === undefined) {
+        const cs = getComputedStyle(n);
+        f.pos = cs.position;
+        f.cutX = cs.overflowX !== "visible";
+        f.cutY = cs.overflowY !== "visible";
+      }
+      if (held === 1 && f.pos !== "static") held = 0;
+      if (past && !held && (f.cutX || f.cutY)) (out || (out = [])).push(n);
+      if (n === first) past = true;
+      if (f.pos === "fixed") held = 2;
+      else if (f.pos === "absolute" && held !== 2) held = 1;
+      if (n === root || topLayer(n)) break;
+    }
+    return out;
+  }
+  // Where such a box cuts, read once for all it holds in a pass over the items: only on the sides it
+  // hides something past, so what lies flush with an edge of it keeps its light whole.
+  const cuts = new Map();
+  function cutOf(n) {
+    let c = cuts.get(n);
+    if (!c) {
+      // As the last scan read it (cutters): asked outside a scan, factOf would drop what it read.
+      const b = n.getBoundingClientRect(), f = facts.get(n) || {};
+      c = [f.cutX && n.scrollLeft > 0 ? b.left : -1e5, f.cutY && n.scrollTop > 0 ? b.top : -1e5, f.cutX && n.scrollLeft + n.clientWidth < n.scrollWidth - 1 ? b.right : 1e5, f.cutY && n.scrollTop + n.clientHeight < n.scrollHeight - 1 ? b.bottom : 1e5];
+      cuts.set(n, c);
+    }
+    return c;
+  }
   const zOf = (root) => (root ? (root._hZ ?? +root.dataset.z) || ROOT_Z[root.dataset.hroot] || 20 : 0);
   function measure(followed = false) {
     if (!followed) follows();
@@ -1357,6 +1393,7 @@ void main(){
     wordsAgain();
     scrolled.clear();
     turned.clear();
+    cuts.clear();
     for (const it of items) place(it);
     shapes();
     holes();
@@ -1367,6 +1404,7 @@ void main(){
   function measureMoved() {
     if (follows()) { measure(true); return; }
     textChanged = false;
+    cuts.clear();
     wordsAgain();
     for (const it of items) {
       let go = false;
@@ -1401,6 +1439,10 @@ void main(){
           if (ce.scrollTop <= 0) it.clip[1] -= 10;
           if (ce.scrollTop + ce.clientHeight >= ce.scrollHeight - 1) it.clip[3] += 12;
         }
+        if (it.cutBy) for (const n of it.cutBy) {
+          const o = cutOf(n), k = it.clip;
+          it.clip = [Math.max(k[0], o[0]), Math.max(k[1], o[1]), Math.min(k[2], o[2]), Math.min(k[3], o[3])];
+        }
       } else it.clip = null;
       // A dialog on its way to a new size (data-growing: lib/slide's useGrow, the Overview's call)
       // has what it will hold laid out past its edges already: nothing of it is drawn out there.
@@ -1420,6 +1462,11 @@ void main(){
       }
       it.shown = b.width > 0.5 && b.height > 0.5 && it.el.isConnected && !(it.clip && (b.bottom < it.clip[1] || b.top > it.clip[3])) && !unseen(it.el);
       if (it.kind === "seg") {
+        // data-multi: any number of its choices are on (a job's weekdays), each with its own plate.
+        if (it.el.dataset.multi !== undefined) {
+          const was = it.plates;
+          it.plates = [...it.el.children].map((el) => { const q = el.getBoundingClientRect(), old = was && was.find((p) => p.el === el); return { el, x: q.left, w: q.width, k: old ? old.k : undefined }; });
+        } else it.plates = null;
         const sel = segSel(it);
         if (sel) { const q = sel.getBoundingClientRect(); it.selR = { x: q.left, w: q.width }; it.selEl = sel; } else { it.selR = null; it.selEl = null; }
       }
@@ -1429,6 +1476,7 @@ void main(){
    * popup that follows its frame moved (true then). */
   function placeScrolled() {
     if (follows()) { measure(true); return true; }
+    cuts.clear();
     for (const it of items) {
       const sc = it.scrollers;
       if (!sc) continue;
@@ -1442,6 +1490,7 @@ void main(){
    * fold's writes and measures, so its frames and plates turn with the words. The fold's writes ask
    * for no measure (note): only that sheet's are read, the rest of the page stays as it was. */
   function placeTurned() {
+    cuts.clear();
     for (const it of items) for (const s of turned) if (s !== it.el && s.contains(it.el)) { place(it); break; }
     turned.clear();
   }
@@ -1991,7 +2040,10 @@ void main(){
     it.isOn = isOn(el);
     if (it.kind === "switch" || it.kind === "check") it.isChecked = checkedOf(el);
     if (it.kind === "switch" || it.kind === "check" || it.kind === "card") it.isOff = offOf(el);
-    if (it.kind === "seg") it.segSel = [...el.children].find(isOn) || null;
+    if (it.kind === "seg") {
+      it.segOn = el.dataset.multi !== undefined ? new Set([...el.children].filter(isOn)) : null;
+      it.segSel = it.segOn ? null : [...el.children].find(isOn) || null;
+    }
     return it;
   }
   const onOf = (it) => read(it).isOn;
@@ -2165,6 +2217,12 @@ void main(){
     for (const it of items) {
       if (it.kind !== "seg" || !it.shown) continue;
       const sel = segSel(it);
+      // Any number of them: each plate lights and goes out where it stands.
+      if (it.plates && it.segOn) for (const p of it.plates) {
+        const to = it.segOn.has(p.el) ? 1 : 0;
+        p.k = p.k === undefined || still ? to : toward(p.k, to, 16, dt);
+        if (Math.abs(p.k - to) > 0.003) animating = true; else p.k = to;
+      }
       const L2 = it.lock || (it.lock = { ox: 0, vx: 0, ow: 0, vw: 0, rx: 0, rw: 0, el: null, dx: 0 });
       if (!sel) { L2.el = null; continue; }
       let r = it.selR;
@@ -2350,6 +2408,7 @@ void main(){
           h.put(4, cx, cy, R.w / 2, R.h / 2 - 0.5, I, 0.7 * A * ent, 0, 0, 0, sIdx, 0, 0, 6, 0.012, 1, 0, 6, clip);
           const L2 = it.lock;
           if (L2 && L2.el) h.put(4, L2.rx + L2.rw / 2, cy, L2.rw / 2 - 2, R.h / 2 - 3, T.lock, 0.9 * A * ent, 0.6, 0, 0, sIdx, 0, 0, 6, 0.10, 1, 0, 4, clip);
+          if (it.plates) for (const p of it.plates) if (p.k > 0.01) h.put(4, p.x + p.w / 2, cy, p.w / 2 - 1.5, R.h / 2 - 3, T.lock, 0.9 * p.k * A * ent, 0.6, 0, 0, sIdx, 0, 0, 6, 0.10, 1, 0, 4, clip);
           break;
         }
         case "field": {

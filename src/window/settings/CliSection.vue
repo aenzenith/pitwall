@@ -285,10 +285,16 @@ onBeforeUnmount(() => watcher?.disconnect());
   padding-right: 0;
 }
 
+/* A cell over its column: `.section-label` alone would lay each out as a line of its own. */
 .commands thead th {
+  display: table-cell;
   padding-top: 0;
   padding-bottom: 6px;
   white-space: nowrap;
+}
+
+.commands thead th::after {
+  content: none;
 }
 
 .commands tbody tr {

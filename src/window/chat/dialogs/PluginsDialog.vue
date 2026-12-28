@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 import Icon from "../../../components/Icon.vue";
+import KitSelect, { type KitOption } from "../../../components/KitSelect.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { t, type Key } from "../../../lib/i18n";
 import {
@@ -185,6 +186,13 @@ const removing = ref<string | null>(null);
 
 type Form = { key: string; plugin: string; fields: PluginOption[]; values: Record<string, string>; first: Record<string, string>; error: string | null; saving: boolean; loading: boolean };
 const form = ref<Form | null>(null);
+
+/** One of a list: the kit's pick, with an empty first choice where it may be left out. */
+const listed = (field: PluginOption): boolean => field.kind !== "boolean" && field.choices.length > 0 && !field.multiple;
+function choicesOf(field: PluginOption): KitOption[] {
+  const own = field.choices.map((choice) => ({ value: choice, label: choice }));
+  return field.required ? own : [{ value: "", label: t("chatInput.elicit.none"), quiet: true }, ...own];
+}
 
 async function openOptions(plugin: InstalledPlugin): Promise<void> {
   const key = rowKey(plugin);
@@ -548,16 +556,20 @@ function offeredMeta(plugin: OfferedPlugin): string {
             <form v-if="form?.key === rowKey(plugin)" class="form" data-own-keys @submit.prevent="saveOptions">
               <div v-if="form.loading" class="parts"><Spinner :size="11" /></div>
               <template v-else>
-                <label v-for="field in form.fields" :key="field.key" class="field">
+                <component :is="listed(field) ? 'div' : 'label'" v-for="field in form.fields" :key="field.key" class="field">
                   <span class="label">
                     {{ field.title || field.key }}
                     <span v-if="field.required" class="req">{{ t("chatDialog.plugins.required") }}</span>
                   </span>
                   <input v-if="field.kind === 'boolean'" v-model="form.values[field.key]" type="checkbox" role="switch" data-h="switch" true-value="true" false-value="false" />
-                  <select v-else-if="field.choices.length && !field.multiple" v-model="form.values[field.key]" data-h="field" class="input">
-                    <option v-if="!field.required" value=""></option>
-                    <option v-for="choice in field.choices" :key="choice" :value="choice">{{ choice }}</option>
-                  </select>
+                  <KitSelect
+                    v-else-if="listed(field)"
+                    :options="choicesOf(field)"
+                    :value="field.required && !form.values[field.key] ? null : (form.values[field.key] ?? '')"
+                    :placeholder="t('chatInput.elicit.choose')"
+                    :label="field.title || field.key"
+                    @pick="form.values[field.key] = $event"
+                  />
                   <input
                     v-else
                     v-model="form.values[field.key]"
@@ -570,7 +582,7 @@ function offeredMeta(plugin: OfferedPlugin): string {
                     :placeholder="field.secret && field.set ? t('chatDialog.plugins.secretKept') : ''"
                   />
                   <span v-if="field.description" class="hint">{{ field.description }}</span>
-                </label>
+                </component>
                 <p v-if="!form.fields.length" class="note">{{ t("chatDialog.plugins.noOptions") }}</p>
                 <p v-if="form.error" class="error">{{ form.error }}</p>
                 <div class="buttons">
@@ -662,7 +674,7 @@ function offeredMeta(plugin: OfferedPlugin): string {
               <div class="where" role="radiogroup" :aria-label="t('chatDialog.plugins.where')">
                 <div class="cap">{{ t("chatDialog.plugins.where") }}</div>
                 <label v-for="choice in SCOPE_CHOICES" :key="choice.id" class="choice">
-                  <input v-model="scope" type="radio" :value="choice.id" :name="`chat-plugins-scope-${id}`" />
+                  <input v-model="scope" type="radio" data-h="check" :value="choice.id" :name="`chat-plugins-scope-${id}`" />
                   <span class="text">
                     <span class="name">{{ t(choice.name) }}</span>
                     <span class="desc">{{ t(choice.note) }}</span>
@@ -909,7 +921,10 @@ function offeredMeta(plugin: OfferedPlugin): string {
 }
 
 .choice input {
-  margin-top: 3px;
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  margin: 1px 0 0;
 }
 
 .choice .text {

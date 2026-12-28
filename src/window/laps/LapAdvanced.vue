@@ -183,7 +183,7 @@ function setEndsDate(event: Event): void {
           <template v-if="group.id === 'gate'">
             <template v-if="lap.kind === 'scriptAgent'">
               <label v-for="one in (['none', 'onFailure', 'onOutput'] as const)" :key="one" class="check">
-                <input v-model="lap.gate.script" type="radio" name="lap-gate" :value="one" />
+                <input data-h="check" v-model="lap.gate.script" type="radio" name="lap-gate" :value="one" />
                 {{ t(`laps.adv.gate.${one}`) }}
               </label>
             </template>
@@ -248,7 +248,7 @@ function setEndsDate(event: Event): void {
           <!-- Nerede koşar -->
           <template v-else-if="group.id === 'where'">
             <label v-for="one in (['tab', 'background'] as const)" :key="one" class="check">
-              <input v-model="lap.where" type="radio" name="lap-where" :value="one" />
+              <input data-h="check" v-model="lap.where" type="radio" name="lap-where" :value="one" />
               {{ t(`laps.adv.where.${one}`) }}
             </label>
             <span class="hint">{{ t("laps.adv.where.hint") }}</span>
@@ -257,7 +257,7 @@ function setEndsDate(event: Event): void {
           <!-- Kaçan koşu -->
           <template v-else-if="group.id === 'missed'">
             <label class="check">
-              <input v-model="lap.missed.catchUp" type="radio" name="lap-missed" :value="true" />
+              <input data-h="check" v-model="lap.missed.catchUp" type="radio" name="lap-missed" :value="true" />
               <Rich :text="t('laps.adv.missed.catchUp')">
                 <template #hours>
                   <input data-h="field"
@@ -272,7 +272,7 @@ function setEndsDate(event: Event): void {
               </Rich>
             </label>
             <label class="check">
-              <input v-model="lap.missed.catchUp" type="radio" name="lap-missed" :value="false" />
+              <input data-h="check" v-model="lap.missed.catchUp" type="radio" name="lap-missed" :value="false" />
               {{ t("laps.adv.missed.skip") }}
             </label>
           </template>
@@ -280,7 +280,7 @@ function setEndsDate(event: Event): void {
           <!-- Çakışma -->
           <template v-else-if="group.id === 'overlap'">
             <label v-for="one in (['skip', 'wait', 'stop'] as const)" :key="one" class="check">
-              <input v-model="lap.overlap" type="radio" name="lap-overlap" :value="one" />
+              <input data-h="check" v-model="lap.overlap" type="radio" name="lap-overlap" :value="one" />
               {{ t(`laps.adv.overlap.${one}`) }}
             </label>
           </template>
@@ -369,11 +369,11 @@ function setEndsDate(event: Event): void {
           <!-- Tekrar ve bitiş -->
           <template v-else-if="group.id === 'ends'">
             <label class="check">
-              <input type="radio" name="lap-ends" :checked="ends === 'none'" @change="setEnds('none')" />
+              <input data-h="check" type="radio" name="lap-ends" :checked="ends === 'none'" @change="setEnds('none')" />
               {{ t("laps.adv.ends.none") }}
             </label>
             <label class="check">
-              <input type="radio" name="lap-ends" :checked="ends === 'at'" @change="setEnds('at')" />
+              <input data-h="check" type="radio" name="lap-ends" :checked="ends === 'at'" @change="setEnds('at')" />
               <Rich :text="t('laps.adv.ends.at')">
                 <template #date>
                   <input data-h="field" class="input date" type="date" :value="endsDate" :disabled="ends !== 'at'" :aria-label="t('laps.adv.ends')" @change="setEndsDate" />
@@ -381,7 +381,7 @@ function setEndsDate(event: Event): void {
               </Rich>
             </label>
             <label class="check">
-              <input type="radio" name="lap-ends" :checked="ends === 'after'" @change="setEnds('after')" />
+              <input data-h="check" type="radio" name="lap-ends" :checked="ends === 'after'" @change="setEnds('after')" />
               <Rich :text="t('laps.adv.ends.after', { count: lap.ends.after ?? 10 })">
                 <template #n>
                   <input data-h="field"

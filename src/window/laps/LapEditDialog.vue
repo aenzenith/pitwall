@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, reactive, ref } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { accountName, accountsOf } from "../../lib/accounts";
 import { agentName, agentsFor } from "../../lib/agents";
@@ -80,11 +81,15 @@ const git = computed<boolean | null>(() => {
 
 const picking = ref(false);
 
-async function setPlace(event: Event): Promise<void> {
-  const select = event.target as HTMLSelectElement;
-  const value = select.value;
+const places = computed<KitOption[]>(() => [
+  ...projects.value.map((one) => ({ value: `p:${one.path}`, label: one.name })),
+  ...(rootPlace.value ? [{ value: `r:${rootPlace.value.path}`, label: t("laps.edit.place.rootOption", { folder: homePath(rootPlace.value.path) }) }] : []),
+  ...(draft.place.kind === "folder" && draft.place.path && !atRoot.value ? [{ value: `f:${draft.place.path}`, label: folderShown.value || draft.place.path }] : []),
+  { value: "pick", label: t("laps.edit.place.pick"), quiet: true },
+]);
+
+async function setPlace(value: string): Promise<void> {
   if (value === "pick") {
-    select.value = placeValue.value;
     if (picking.value) return;
     picking.value = true;
     error.value = "";
@@ -146,25 +151,24 @@ const modelValue = computed(() => partOf(agent.value).kept(draft.start).model ??
 const background = computed(() => draft.where === "background" || (isWindows && !partOf(agent.value).tellsEarly));
 const modeValue = computed(() => partOf(agent.value).kept(draft.start).mode ?? "normal");
 
-function setModel(event: Event): void {
-  const value = (event.target as HTMLSelectElement).value;
+function setModel(value: string): void {
   draft.start = partOf(agent.value).withModel({ ...draft.start }, value || null);
 }
 
-function setMode(event: Event): void {
-  const value = (event.target as HTMLSelectElement).value;
+function setMode(value: string): void {
   draft.start = partOf(agent.value).withMode({ ...draft.start }, value);
 }
 
-const models = computed<Array<{ id: string; label: string }>>(() => [
-  { id: "", label: modelLabel(agent.value, null) },
-  ...modelsOf(agent.value).map((id) => ({ id, label: modelLabel(agent.value, id) })),
+const models = computed<KitOption[]>(() => [
+  { value: "", label: modelLabel(agent.value, null) },
+  ...modelsOf(agent.value).map((id) => ({ value: id, label: modelLabel(agent.value, id) })),
 ]);
 
-const modes = computed<Array<{ id: string; label: string }>>(() => modesOf(agent.value).map((id) => ({ id, label: modeLabel(agent.value, id) })));
+const modes = computed<KitOption[]>(() => modesOf(agent.value).map((id) => ({ value: id, label: modeLabel(agent.value, id) })));
 
 /** The agent's accounts, while it has more than the main one: none picked is the one in use. */
 const accounts = computed(() => accountsOf(agent.value));
+const accountOptions = computed<KitOption[]>(() => [{ value: "", label: t("laps.edit.accountInUse") }, ...accounts.value.map((one) => ({ value: one.id, label: accountName(one) }))]);
 
 /* ---------- Betik ---------- */
 
@@ -187,8 +191,13 @@ const commandLine = computed(() => {
   return commands.value.find((c) => c.id === script.id)?.command ?? "";
 });
 
-function setScript(event: Event): void {
-  const value = (event.target as HTMLSelectElement).value;
+const scripts = computed<KitOption[]>(() => [
+  ...(scriptMissing.value ? [{ value: scriptValue.value, label: t("laps.edit.script.missing"), disabled: true }] : []),
+  ...commands.value.map((one) => ({ value: `c:${one.id}`, label: t("laps.edit.script.saved", { name: one.name }) })),
+  { value: "text", label: t("laps.edit.script.write") },
+]);
+
+function setScript(value: string): void {
   if (value === "text") draft.script = { kind: "text", text: commandLine.value };
   else if (value.startsWith("c:")) draft.script = { kind: "command", id: value.slice(2) };
 }
@@ -322,20 +331,14 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
           </div>
         </div>
 
-        <label class="field">
+        <div class="field">
           <span class="label">{{ t("laps.fact.where") }}</span>
           <span class="place-row">
-            <select data-h="field" class="select grow" :value="placeValue" :disabled="picking" @change="setPlace">
-              <option v-if="!placeValue" value="" disabled>{{ t("laps.edit.place.none") }}</option>
-              <option v-for="one in projects" :key="one.path" :value="`p:${one.path}`">{{ one.name }}</option>
-              <option v-if="rootPlace" :value="`r:${rootPlace.path}`">{{ t("laps.edit.place.rootOption", { folder: homePath(rootPlace.path) }) }}</option>
-              <option v-if="draft.place.kind === 'folder' && draft.place.path && !atRoot" :value="`f:${draft.place.path}`">{{ folderShown || draft.place.path }}</option>
-              <option value="pick">{{ t("laps.edit.place.pick") }}</option>
-            </select>
+            <KitSelect class="grow" :label="t('laps.fact.where')" :value="placeValue || null" :options="places" :placeholder="t('laps.edit.place.none')" :disabled="picking" @pick="setPlace" />
             <Spinner v-if="picking" :size="12" />
           </span>
           <span class="hint">{{ t(draft.place.kind === "project" ? "laps.edit.place.project" : atRoot ? "laps.edit.place.root" : "laps.edit.place.folder") }}</span>
-        </label>
+        </div>
 
         <div v-if="hasAgent(draft.kind)" class="field">
           <span class="label">{{ t("laps.edit.agent") }}</span>
@@ -346,16 +349,9 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
               </button>
             </div>
             <span v-else class="agent-alone"><AgentMark :agent="agent" :size="12" />{{ agentName(agent) }}</span>
-            <select data-h="field" class="select" :value="modelValue" :aria-label="t('laps.edit.model')" @change="setModel">
-              <option v-for="one in models" :key="one.id" :value="one.id">{{ one.label }}</option>
-            </select>
-            <select data-h="field" v-if="!background" class="select" :value="modeValue" :aria-label="t('laps.edit.mode')" @change="setMode">
-              <option v-for="one in modes" :key="one.id" :value="one.id">{{ one.label }}</option>
-            </select>
-            <select data-h="field" v-if="accounts.length > 1" v-model="draft.account" class="select" :aria-label="t('laps.edit.account')">
-              <option :value="null">{{ t("laps.edit.accountInUse") }}</option>
-              <option v-for="one in accounts" :key="one.id" :value="one.id">{{ accountName(one) }}</option>
-            </select>
+            <KitSelect :label="t('laps.edit.model')" :value="modelValue" :options="models" @pick="setModel" />
+            <KitSelect v-if="!background" :label="t('laps.edit.mode')" :value="modeValue" :options="modes" @pick="setMode" />
+            <KitSelect v-if="accounts.length > 1" :label="t('laps.edit.account')" :value="draft.account ?? ''" :options="accountOptions" @pick="draft.account = $event || null" />
           </div>
           <span v-if="foreign" class="hint">{{ t("laps.edit.agentForeign", { agent: foreign }) }}</span>
         </div>
@@ -363,11 +359,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
         <div v-if="hasScript(draft.kind)" class="field">
           <span class="label">{{ t(draft.kind === "scriptAgent" ? "laps.edit.scriptFirst" : "laps.edit.script") }}</span>
           <div v-if="draft.place.kind === 'project'" class="script-row">
-            <select data-h="field" class="select command-select" :value="scriptValue" :aria-label="t('laps.edit.script')" @change="setScript">
-              <option v-if="scriptMissing && draft.script?.kind === 'command'" :value="`c:${draft.script.id}`" disabled>{{ t("laps.edit.script.missing") }}</option>
-              <option v-for="one in commands" :key="one.id" :value="`c:${one.id}`">{{ t("laps.edit.script.saved", { name: one.name }) }}</option>
-              <option value="text">{{ t("laps.edit.script.write") }}</option>
-            </select>
+            <KitSelect class="command-select" :label="t('laps.edit.script')" :value="scriptValue" :options="scripts" @pick="setScript" />
             <span v-if="draft.script?.kind === 'command' && commandLine" class="input mono command-line" :title="commandLine">{{ commandLine }}</span>
           </div>
           <textarea data-h="field" v-if="draft.place.kind !== 'project' || draft.script?.kind !== 'command'" v-model="scriptText" class="textarea mono" rows="3" spellcheck="false" :aria-label="t('laps.edit.script')"></textarea>

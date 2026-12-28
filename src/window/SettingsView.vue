@@ -12,6 +12,7 @@ import { askLoginEnds } from "../lib/accounts";
 import { useBackdropClose } from "../lib/dialog";
 import { KIT } from "../lib/hud/kit";
 import { clock } from "../lib/day";
+import KitSelect, { type KitOption } from "../components/KitSelect.vue";
 import { DELTA_OUTLINE } from "../lib/deltaFace";
 import { chatSettings } from "../lib/chat/open";
 import { agentKey, agentsKey, agentsTab, ago, agoDays, editorName, guideUrl, megabytes, shortcutLabel, updateError } from "../lib/format";
@@ -126,7 +127,7 @@ const shownSounds = computed(() => soundEvents.filter((event) => (event.id !== "
 
 /** The sounds the user added, as the core lists them now. */
 const customSounds = computed(() => snapshot.value?.settings.customSounds ?? []);
-/** The select's last choice, "Add a sound file…": no sound of its own. */
+/** An event's last choice, "Add a sound file…": no sound of its own. */
 const ADD_SOUND = "add-sound-file";
 const soundAdding = ref(false);
 const soundError = ref("");
@@ -137,15 +138,24 @@ function soundName(id: string): string {
   return t(soundOptions.find((sound) => sound.id === id)?.label ?? "sound.none");
 }
 
-/** An event's sound picked: it plays. "Add a sound file…" puts back what was picked, opens the
- *  system's dialog and, once a file is added, gives it to the event. */
-function pickSound(event: keyof Settings["sounds"]): void {
-  if (form.sounds[event] !== ADD_SOUND) {
-    void api.playSound(form.sounds[event] ?? "");
+/** What an event may play: nothing, Pitwall's sounds, the user's own, or another file to add. */
+const soundPicks = computed<KitOption[]>(() => [
+  { value: "", label: t("sound.none") },
+  ...soundOptions.map((sound) => ({ value: sound.id, label: t(sound.label) })),
+  ...customSounds.value.map((sound) => ({ value: sound.id, label: sound.name, group: t("settings.customSounds") })),
+  { value: ADD_SOUND, label: t("settings.customSoundAdd"), disabled: soundAdding.value },
+]);
+
+/** An event's sound picked: it plays, and is saved. "Add a sound file…" opens the system's dialog
+ *  and, once a file is added, gives it to the event. */
+function pickSound(event: keyof Settings["sounds"], id: string): void {
+  if (id === ADD_SOUND) {
+    void addCustomSound(event);
     return;
   }
-  form.sounds[event] = snapshot.value?.settings.sounds[event] ?? "";
-  void addCustomSound(event);
+  form.sounds[event] = id;
+  void api.playSound(id);
+  void save();
 }
 
 async function addCustomSound(event?: keyof Settings["sounds"]): Promise<void> {
@@ -568,10 +578,10 @@ const TERMINAL_PROJECTS: Array<{ id: string; label: Key }> = [
 /** The tab's own choices as the form holds them, read as the panel reads them. */
 const terminal = computed(() => readTerminal(form.terminal));
 
-/** A pick into the form; a segment's click is no `change` for the form, so it saves here. */
-function setTerminal(patch: Partial<TerminalSettings>, saveNow = true): void {
+/** A pick into the form; it is no `change` for the form, so it saves here. */
+function setTerminal(patch: Partial<TerminalSettings>): void {
   form.terminal = { ...terminal.value, ...patch };
-  if (saveNow) void save();
+  void save();
 }
 
 /** The click that opens the folded panel. */
@@ -599,12 +609,12 @@ const DOUBLE_LABELS: Record<DoubleClick, Key> = {
 };
 
 /** The double click's menu: a choice whose agent is off stays in it, greyed and saying so. */
-const doubleChoices = computed(() =>
+const doubleChoices = computed<KitOption[]>(() =>
   DOUBLE_CLICKS.map((id) => {
     const agent = doubleClickAgent(id);
     const off = agent !== null && !agentOn(agent);
     const label = t(DOUBLE_LABELS[id]);
-    return { id, off, label: off && agent ? t(agentKey("settings.terminal.optionOff", agent), { option: label }) : label };
+    return { value: id, disabled: off, label: off && agent ? t(agentKey("settings.terminal.optionOff", agent), { option: label }) : label };
   }),
 );
 
@@ -616,7 +626,7 @@ const doubleOff = computed(() => {
 
 function pickDouble(value: string): void {
   const choice = DOUBLE_CLICKS.find((each) => each === value);
-  if (choice) setTerminal({ doubleClick: choice }, false);
+  if (choice) setTerminal({ doubleClick: choice });
 }
 
 /** "Claude açılınca" (Settings › Claude › Sohbet's until 2026-11-14): the chat's own setting, saved
@@ -702,10 +712,35 @@ function openChoice(from: OpenFrom): OpenTarget {
   return OPEN_TARGETS[from].find((target) => target === form.open?.[from]) ?? OPEN_TARGETS[from][0];
 }
 
-/** A pick goes into the form; its `change` then saves it. */
+/** A pick goes into the form, which is saved. */
 function pickOpen(from: OpenFrom, value: string): void {
   form.open = { ...form.open, [from]: OPEN_TARGETS[from].find((target) => target === value) };
+  void save();
 }
+
+/** The form's own picks from a list: no `change` for the form to save on, so it saves here. */
+function pickOf(field: "packageManager" | "editor" | "language", value: string): void {
+  Object.assign(form, { [field]: value });
+  void save();
+}
+
+/** The package managers a server may run with, by their own names. */
+const packageManagers = computed<KitOption[]>(() => [
+  { value: "auto", label: t("settings.packageManagerAuto") },
+  ...["npm", "pnpm", "yarn", "bun"].map((name) => ({ value: name, label: name })),
+]);
+
+const EDITORS: KitOption[] = [
+  { value: "vscode", label: "VS Code" },
+  { value: "vscode-insiders", label: "VS Code Insiders" },
+  { value: "cursor", label: "Cursor" },
+  { value: "windsurf", label: "Windsurf" },
+];
+
+const languages = computed<KitOption[]>(() => [
+  { value: "system", label: t("settings.languageSystem", { language: languageName(snapshot.value?.systemLanguage ?? "en") }) },
+  ...LANGUAGES.map((option) => ({ value: option.code, label: option.name })),
+]);
 
 /** The moved folders' list (backup/MissingProjects): an import may bring in projects whose folder
  * isn't on this machine. */
@@ -1371,13 +1406,18 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           </label>
 
           <div class="section section-label">{{ t("open.title") }}</div>
-          <label v-for="place in OPEN_FROM" :key="place.from" class="field">
+          <div v-for="place in OPEN_FROM" :key="place.from" class="field">
             <span>{{ t(place.label) }}</span>
-            <select data-h="field" :value="openChoice(place.from)" @change="pickOpen(place.from, ($event.target as HTMLSelectElement).value)">
-              <option v-for="target in OPEN_TARGETS[place.from]" :key="target" :value="target">{{ t(OPEN_LABELS[target]) }}</option>
-            </select>
+            <KitSelect
+              class="pick"
+              align="end"
+              :label="t(place.label)"
+              :value="openChoice(place.from)"
+              :options="OPEN_TARGETS[place.from].map((target) => ({ value: target, label: t(OPEN_LABELS[target]) }))"
+              @pick="pickOpen(place.from, $event)"
+            />
             <small>{{ t(place.hint, { enter: keys("Enter") }) }}</small>
-          </label>
+          </div>
         </fieldset>
 
         <fieldset v-show="shown === 'servers'" :aria-label="t('settings.servers')">
@@ -1386,16 +1426,10 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
             <input data-h="field" v-model="form.script" data-setting="script" spellcheck="false" @blur="onFieldBlur" />
             <small>{{ t("settings.scriptHint") }}</small>
           </label>
-          <label class="field">
+          <div class="field">
             <span>{{ t("settings.packageManager") }}</span>
-            <select data-h="field" v-model="form.packageManager">
-              <option value="auto">{{ t("settings.packageManagerAuto") }}</option>
-              <option value="npm">npm</option>
-              <option value="pnpm">pnpm</option>
-              <option value="yarn">yarn</option>
-              <option value="bun">bun</option>
-            </select>
-          </label>
+            <KitSelect class="pick" align="end" :label="t('settings.packageManager')" :value="form.packageManager" :options="packageManagers" @pick="pickOf('packageManager', $event)" />
+          </div>
           <label data-h="row" class="check">
             <input v-model="form.openUrlOnStart" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.openUrlOnStart") }}</span>
@@ -1558,27 +1592,23 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           <PhoneDoorPart :seen="shown === 'phone'" />
         </fieldset>
         <!-- Notifications' own: each change goes to the core by its own command (`@change.stop`).
-             The sounds among them are the form's: picking one plays it and saves, the button
+             The sounds among them are the form's: picking one plays it and saves it, the button
              plays it again. -->
         <fieldset v-show="shown === 'notifications'" :aria-label="t('settings.notifications')" @change.stop>
           <NotificationsPage>
             <template #sounds>
-              <div class="rows" role="group" aria-labelledby="notif-sounds" @change="save">
+              <div class="rows" role="group" aria-labelledby="notif-sounds">
                 <div v-for="event in shownSounds" :key="event.id" class="row sound-row">
-                  <label :for="`sound-${event.id}`" class="name">{{ t(event.label) }}</label>
-                  <select data-h="field"
-                    :id="`sound-${event.id}`"
-                    v-model="form.sounds[event.id]"
+                  <span class="name">{{ t(event.label) }}</span>
+                  <KitSelect
+                    class="sound-pick"
+                    align="end"
+                    :label="t(event.label)"
+                    :value="form.sounds[event.id] ?? ''"
+                    :options="soundPicks"
                     :disabled="event.claude && !form.notify"
-                    @change="pickSound(event.id)"
-                  >
-                    <option value="">{{ t("sound.none") }}</option>
-                    <option v-for="sound in soundOptions" :key="sound.id" :value="sound.id">{{ t(sound.label) }}</option>
-                    <optgroup v-if="customSounds.length" :label="t('settings.customSounds')">
-                      <option v-for="sound in customSounds" :key="sound.id" :value="sound.id">{{ sound.name }}</option>
-                    </optgroup>
-                    <option :value="ADD_SOUND" :disabled="soundAdding">{{ t("settings.customSoundAdd") }}</option>
-                  </select>
+                    @pick="pickSound(event.id, $event)"
+                  />
                   <button
                     type="button"
                     data-h="btn" data-quiet class="play"
@@ -1630,15 +1660,10 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
         </fieldset>
 
         <fieldset v-show="shown === 'editor'" :aria-label="t('settings.editor')">
-          <label class="field">
+          <div class="field">
             <span>{{ t("settings.openProjectsIn") }}</span>
-            <select data-h="field" v-model="form.editor">
-              <option value="vscode">VS Code</option>
-              <option value="vscode-insiders">VS Code Insiders</option>
-              <option value="cursor">Cursor</option>
-              <option value="windsurf">Windsurf</option>
-            </select>
-          </label>
+            <KitSelect class="pick" align="end" :label="t('settings.openProjectsIn')" :value="form.editor" :options="EDITORS" @pick="pickOf('editor', $event)" />
+          </div>
 
           <!-- Pitwall for VS Code: there or not in the chosen editor, how to get it, and why. -->
           <div class="hook">
@@ -1687,14 +1712,11 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
           <div class="section section-label">{{ t("settings.terminal.row") }}</div>
           <div class="hook">
             <div class="hook-text">
-              <span id="terminal-double">{{ t("settings.terminal.double") }}</span>
+              <span>{{ t("settings.terminal.double") }}</span>
               <small>{{ t("settings.terminal.doubleHint") }}</small>
               <small v-if="doubleOff" class="warn-line">{{ t(agentKey("settings.terminal.doubleOff", doubleOff)) }}</small>
             </div>
-            <!-- Its `change` reaches the form, which saves it. -->
-            <select data-h="field" class="double" aria-labelledby="terminal-double" :value="terminal.doubleClick" @change="pickDouble(($event.target as HTMLSelectElement).value)">
-              <option v-for="choice in doubleChoices" :key="choice.id" :value="choice.id" :disabled="choice.off">{{ choice.label }}</option>
-            </select>
+            <KitSelect class="double" align="end" :label="t('settings.terminal.double')" :value="terminal.doubleClick" :options="doubleChoices" @pick="pickDouble" />
           </div>
 
           <!-- How much the idle agents of the panel's tabs may hold before the one idle longest rests
@@ -1859,13 +1881,10 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
 
         <!-- Longer than the dialog: it scrolls in the tab's room, its later parts under their labels. -->
         <fieldset v-show="shown === 'general'" :aria-label="t('settings.general')">
-          <label class="field">
+          <div class="field">
             <span>{{ t("settings.language") }}</span>
-            <select data-h="field" v-model="form.language">
-              <option value="system">{{ t("settings.languageSystem", { language: languageName(snapshot?.systemLanguage ?? "en") }) }}</option>
-              <option v-for="option in LANGUAGES" :key="option.code" :value="option.code">{{ option.name }}</option>
-            </select>
-          </label>
+            <KitSelect class="pick" align="end" :label="t('settings.language')" :value="form.language ?? 'system'" :options="languages" @pick="pickOf('language', $event)" />
+          </div>
           <label data-h="row" class="check">
             <input v-model="form.launchAtLogin" type="checkbox" role="switch" data-h="switch" />
             <span>{{ t("settings.launchAtLogin") }}</span>
@@ -2395,8 +2414,7 @@ fieldset > .section-label:first-child {
   line-height: 1.5;
 }
 
-input:not([type="checkbox"]),
-select {
+input:not([type="checkbox"]) {
   height: 28px;
   max-width: 320px;
   padding: 0 10px;
@@ -2408,16 +2426,10 @@ select {
   user-select: text;
 }
 
-/* A pick: a plate with its value and a small chevron; the menu is the system's own. */
-select {
+/* A pick from a list (KitSelect) at its row's end. */
+.pick {
   min-width: 168px;
-  padding-right: 28px;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
+  max-width: 320px;
 }
 
 .check {
@@ -2453,13 +2465,9 @@ select {
 }
 
 /* Event, its sound, and a button to hear it: a line of Notifications' list. */
-.sound-row select {
+.sound-pick {
   flex: none;
   width: 210px;
-}
-
-.sound-row select:disabled {
-  opacity: 0.5;
 }
 
 .play {
@@ -2506,7 +2514,7 @@ code {
 
 /* Settings › Terminal: the double click's menu at its row's end, as wide in every language; the
    line under its name when the agent of the choice made is off. */
-select.double {
+.double {
   flex: none;
   width: 230px;
 }

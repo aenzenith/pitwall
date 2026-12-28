@@ -246,12 +246,6 @@
   --dial-tick: rgba(255, 238, 222, 0.18);
   --dial-track: 14%;
   --dial-glow: 0.7;
-  /* The alert chip's own switch: its trough while off and the shadow inside it, its knob and
-     the shadow under that. */
-  --alert-trough: #2a2e36;
-  --alert-trough-shade: rgba(0, 0, 0, 0.35);
-  --alert-knob: #f2f3f5;
-  --alert-knob-shade: rgba(0, 0, 0, 0.45);
 
   color-scheme: dark;
 }
@@ -442,10 +436,6 @@
   --dial-tick: rgba(58, 42, 28, 0.32);
   --dial-track: 16%;
   --dial-glow: 0.28;
-  --alert-trough: #b9bfc7;
-  --alert-trough-shade: rgba(15, 17, 20, 0.14);
-  --alert-knob: #ffffff;
-  --alert-knob-shade: rgba(15, 17, 20, 0.3);
 
   color-scheme: light;
 }

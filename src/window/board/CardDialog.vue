@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
+import KitSelect from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentName, agentsOn } from "../../lib/agents";
 import { cardAgent, columnLabel } from "../../lib/board";
@@ -548,14 +549,12 @@ function onNoteArea(event: MouseEvent): void {
         <p v-if="titleMissing" class="cd-error cd-title-error" role="alert">{{ t("board.dialog.missing") }}</p>
 
         <div class="cd-props">
-          <label v-if="picksProject" class="cd-prop">
+          <div v-if="picksProject" class="cd-prop">
             <span class="cd-label"><Icon name="folder" :size="14" />{{ t("window.col.project") }}</span>
             <span class="cd-value">
-              <select v-model="draft.path" data-h="field" class="cd-select">
-                <option v-for="p in projects" :key="p.path" :value="p.path">{{ p.name }}</option>
-              </select>
+              <KitSelect class="cd-select" :label="t('window.col.project')" :value="draft.path" :options="projects.map((p) => ({ value: p.path, label: p.name }))" @pick="draft.path = $event" />
             </span>
-          </label>
+          </div>
           <div class="cd-prop">
             <span class="cd-label"><Icon name="sparkles" :size="14" />{{ t("board.dialog.agent") }}</span>
             <span class="cd-value">
@@ -832,19 +831,7 @@ function onNoteArea(event: MouseEvent): void {
 }
 
 .cd-select {
-  height: 26px;
-  min-width: 0;
   max-width: 320px;
-  padding: 0 26px 0 10px;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
-  color: var(--text);
-  font: inherit;
-  font-size: 12.5px;
 }
 
 .cd-rule {

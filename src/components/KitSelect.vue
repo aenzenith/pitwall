@@ -8,9 +8,9 @@ import { fold } from "../lib/fuzzy";
 import { lift, liftAttr } from "../lib/hud/lift";
 
 /** A choice: its words, a fainter `detail` after them, the `group` it is listed under (a heading
- * over each run of choices of one group), a mark before it, and `quiet` for one that changes
- * nothing ("Don't change"), in fainter words. */
-export type KitOption = { value: string; label: string; detail?: string; group?: string; icon?: "calendar" | "list" | "users"; quiet?: boolean };
+ * over each run of choices of one group), a mark before it, `quiet` for one that changes
+ * nothing ("Don't change"), in fainter words, and `disabled` for one that can't be picked now. */
+export type KitOption = { value: string; label: string; detail?: string; group?: string; icon?: "calendar" | "list" | "users"; quiet?: boolean; disabled?: boolean };
 
 /**
  * A pick drawn as the kit draws its fields rather than as the system's menu: a plate with the
@@ -23,7 +23,8 @@ export type KitOption = { value: string; label: string; detail?: string; group?:
  * what is typed leaves the choices whose words (with their group's and their detail's) hold every
  * word typed, accents and letter case aside (lib/fuzzy's `fold`). ↑/↓ move, ↵ picks, Esc empties
  * the search and then closes, Tab closes. Picking emits `pick`; opening emits `open`, for a part
- * that reads its choices only once they are asked for.
+ * that reads its choices only once they are asked for. Without a search, a letter typed goes to the
+ * next choice that begins with it, as it does in the system's menu.
  *
  * With `action` it is a button that does something with the choice ("Link a project"): the kit's
  * button plate with its mark and words in place of the field, no choice made, and the menu under
@@ -54,6 +55,8 @@ const props = withDefaults(
     action?: { label: string; icon?: "plus" } | null;
     /** The menu's edge level with the plate's: its left ("start") or its right ("end"). */
     align?: "start" | "end";
+    /** Nothing can be picked now: the plate is faint and doesn't open. */
+    disabled?: boolean;
   }>(),
   { shown: null, placeholder: "", search: undefined, loading: null, empty: "", noMatch: undefined, title: undefined, action: null, align: "start" },
 );
@@ -66,6 +69,10 @@ const list = ref<HTMLElement | null>(null);
 const field = ref<HTMLInputElement | null>(null);
 
 const open = ref(false);
+watch(
+  () => props.disabled,
+  (off) => off && hide(),
+);
 const query = ref("");
 const typed = computed(() => fold(query.value.trim()));
 
@@ -189,6 +196,7 @@ function keep(event: MouseEvent): void {
 }
 
 function pick(option: KitOption, keyed = false): void {
+  if (option.disabled) return;
   if (keyed) close();
   else hide();
   if (option.value !== props.value) emit("pick", option.value);
@@ -225,8 +233,17 @@ function onKey(event: KeyboardEvent): void {
     case "Tab":
       close();
       break;
-    default:
-      return;
+    default: {
+      if (field.value || event.metaKey || event.ctrlKey || event.altKey || event.key.length !== 1) return;
+      if (event.key === " ") {
+        const option = listed.value[active.value];
+        if (option) pick(option, true);
+        break;
+      }
+      const letter = fold(event.key);
+      const starts = listed.value.map((option, at) => (fold(option.label).startsWith(letter) ? at : -1)).filter((at) => at >= 0);
+      if (starts.length) move(starts.find((at) => at > active.value) ?? starts[0]);
+    }
   }
   event.preventDefault();
   event.stopPropagation();
@@ -258,6 +275,7 @@ defineExpose({ open });
       :aria-label="action.label ? undefined : label"
       :aria-expanded="open"
       :title="open ? undefined : title"
+      :disabled="disabled"
       @click="open ? hide() : show()"
       @keydown.down.prevent="show"
       @keydown.up.prevent="show"
@@ -274,6 +292,7 @@ defineExpose({ open });
       :aria-expanded="open"
       :aria-label="current ? `${label}: ${current.label}` : label"
       :title="open ? undefined : title"
+      :disabled="disabled"
       @click="open ? hide() : show()"
       @keydown.down.prevent="show"
       @keydown.up.prevent="show"
@@ -324,10 +343,11 @@ defineExpose({ open });
           <li
             v-else
             :id="optionId(row.at)"
-            :class="['ksel-option', { on: row.at === active, grouped: !!row.option.group }]"
+            :class="['ksel-option', { on: row.at === active, grouped: !!row.option.group, off: row.option.disabled }]"
             data-h="row"
             role="option"
             :aria-selected="row.option.value === value"
+            :aria-disabled="row.option.disabled || undefined"
             @mousemove="active = row.at"
             @click="pick(row.option)"
           >
@@ -372,6 +392,10 @@ defineExpose({ open });
 :root.h-gl .ksel-button {
   border-color: transparent;
   background: transparent;
+}
+
+.ksel-button:disabled {
+  opacity: 0.5;
 }
 
 /* A button that does something with the choice: the kit's button plate, its mark and words. */
@@ -546,6 +570,11 @@ defineExpose({ open });
 
 :root.h-gl .ksel-pop[popover] .ksel-option.on {
   background: transparent;
+}
+
+.ksel-option.off,
+:root.h-gl .ksel-pop[popover] .ksel-option.off {
+  color: var(--text-faint);
 }
 
 /* The choice made: a check, in a place every choice keeps so the words line up. */

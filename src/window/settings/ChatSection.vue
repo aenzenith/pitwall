@@ -8,6 +8,7 @@
 // "Claude açılınca" (`open`) is in Settings › Terminal since 2026-11-14.
 import { computed, onMounted, ref, watch } from "vue";
 
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { chatSettings } from "../../lib/chat/open";
 import { cancelDownload, downloadModel, megabytes, modelBytes, refreshVoice, useVoice, voice, voiceUsable, type DownloadProblem, type VoiceModel } from "../../lib/chat/voice";
@@ -133,8 +134,10 @@ function pickVoiceDelay(value: number): void {
   if (shownDelay.value !== value) void set({ voiceDelay: value });
 }
 
-function pickVoiceLanguage(event: Event): void {
-  void set({ voiceLanguage: (event.target as HTMLSelectElement).value });
+const voiceLanguages = computed<KitOption[]>(() => [{ value: "app", label: appLanguage.value }, ...VOICE_LANGUAGES.map((each) => ({ value: each.id, label: each.name }))]);
+
+function pickVoiceLanguage(value: string): void {
+  void set({ voiceLanguage: value });
 }
 
 async function deleteModel(model: VoiceModel): Promise<void> {
@@ -216,13 +219,10 @@ async function deleteModel(model: VoiceModel): Promise<void> {
       </div>
       <div class="row boxed">
         <span class="name">
-          <span id="voice-language">{{ t("chatSurface.settings.voice.language") }}</span>
+          <span>{{ t("chatSurface.settings.voice.language") }}</span>
           <small>{{ t("chatSurface.settings.voice.languageHint") }}</small>
         </span>
-        <select data-h="field" class="pick" aria-labelledby="voice-language" :value="shown.voiceLanguage" @change="pickVoiceLanguage">
-          <option value="app">{{ appLanguage }}</option>
-          <option v-for="each in VOICE_LANGUAGES" :key="each.id" :value="each.id">{{ each.name }}</option>
-        </select>
+        <KitSelect class="pick" align="end" :label="t('chatSurface.settings.voice.language')" :value="shown.voiceLanguage" :options="voiceLanguages" @pick="pickVoiceLanguage" />
       </div>
       <div class="row boxed">
         <span class="name">
@@ -326,12 +326,8 @@ p.later {
 
 .pick {
   flex-shrink: 0;
-  height: 30px;
+  min-width: 168px;
   max-width: 240px;
-  padding: 0 8px;
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
 }
 
 .keys-shown {

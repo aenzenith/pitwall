@@ -2,6 +2,7 @@
 import { computed, ref } from "vue";
 
 import Icon from "../../components/Icon.vue";
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import type { CaptureMeans } from "../../lib/beforeAfter";
 import { t, type Key } from "../../lib/i18n";
 import { isMac, isWindows } from "../../lib/platform";
@@ -122,6 +123,13 @@ const foreign = computed<string | null>(() => {
  * it: a board card given, "New Claude". Kept as it is picked, as the commands are. */
 const start = computed(() => projectChoiceOf(props.project, shown.value));
 
+const agentPicks = computed<KitOption[]>(() => agentsFor("cards").map((known) => ({ value: known, label: agentName(known) })));
+const modelPicks = computed<KitOption[]>(() => [
+  { value: "", label: modelLabel(shown.value, null) },
+  ...modelsOf(shown.value).map((model) => ({ value: model, label: modelLabel(shown.value, model) })),
+]);
+const modePicks = computed<KitOption[]>(() => modesOf(shown.value).map((mode) => ({ value: mode, label: modeLabel(shown.value, mode) })));
+
 function setAgent(value: string): void {
   const picked = agentsFor("cards").find((known) => known === value);
   if (!picked) return;
@@ -192,6 +200,8 @@ function ownOpen(from: OpenFrom): string {
   return OPEN_TARGETS[from].find((target) => target === value) ?? "";
 }
 
+const openPicks = (from: OpenFrom): KitOption[] => [{ value: "", label: t("open.default") }, ...OPEN_TARGETS[from].map((target) => ({ value: target, label: t(OPEN_LABELS[target]) }))];
+
 /** Kept as it is picked, as the Claude picks are; with no place of its own left, `open` goes. */
 function setOpen(from: OpenFrom, value: string): void {
   const target = OPEN_TARGETS[from].find((known) => known === value);
@@ -254,26 +264,18 @@ function setOpen(from: OpenFrom, value: string): void {
     <section class="group" :aria-label="t(multiAgent ? 'settings.agents.agent' : 'settings.claude')">
       <div class="section-label">{{ t(multiAgent ? "settings.agents.agent" : "settings.claude") }}</div>
       <div class="picks">
-        <label v-if="multiAgent || foreign" class="pick">
+        <div v-if="multiAgent || foreign" class="pick">
           <span class="pick-name">{{ t("settings.agents.agent") }}</span>
-          <select data-h="field" :value="foreign ? '' : agent" @change="setAgent(($event.target as HTMLSelectElement).value)">
-            <option v-if="foreign" value="" disabled>{{ foreign }}</option>
-            <option v-for="known in agentsFor('cards')" :key="known" :value="known">{{ agentName(known) }}</option>
-          </select>
-        </label>
-        <label class="pick">
+          <KitSelect class="pick-list" align="end" :label="t('settings.agents.agent')" :value="foreign ? null : agent" :placeholder="foreign ?? ''" :options="agentPicks" @pick="setAgent" />
+        </div>
+        <div class="pick">
           <span class="pick-name">{{ t("start.model") }}</span>
-          <select data-h="field" :value="start.model ?? ''" @change="setModel(($event.target as HTMLSelectElement).value)">
-            <option value="">{{ modelLabel(shown, null) }}</option>
-            <option v-for="model in modelsOf(shown)" :key="model" :value="model">{{ modelLabel(shown, model) }}</option>
-          </select>
-        </label>
-        <label class="pick">
+          <KitSelect class="pick-list" align="end" :label="t('start.model')" :value="start.model ?? ''" :options="modelPicks" @pick="setModel" />
+        </div>
+        <div class="pick">
           <span class="pick-name">{{ t("start.mode") }}</span>
-          <select data-h="field" :value="start.mode" @change="setMode(($event.target as HTMLSelectElement).value)">
-            <option v-for="mode in modesOf(shown)" :key="mode" :value="mode">{{ modeLabel(shown, mode) }}</option>
-          </select>
-        </label>
+          <KitSelect class="pick-list" align="end" :label="t('start.mode')" :value="start.mode" :options="modePicks" @pick="setMode" />
+        </div>
       </div>
       <p v-if="foreign" class="hint">{{ t("detail.agentForeign", { agent: foreign }) }}</p>
     </section>
@@ -321,13 +323,10 @@ function setOpen(from: OpenFrom, value: string): void {
     <section class="group" :aria-label="t('open.title')">
       <div class="section-label">{{ t("open.title") }}</div>
       <div class="picks">
-        <label v-for="place in OPEN_FROM" :key="place.from" class="pick">
+        <div v-for="place in OPEN_FROM" :key="place.from" class="pick">
           <span class="pick-name">{{ t(place.label) }}</span>
-          <select data-h="field" :value="ownOpen(place.from)" @change="setOpen(place.from, ($event.target as HTMLSelectElement).value)">
-            <option value="">{{ t("open.default") }}</option>
-            <option v-for="target in OPEN_TARGETS[place.from]" :key="target" :value="target">{{ t(OPEN_LABELS[target]) }}</option>
-          </select>
-        </label>
+          <KitSelect class="pick-list" align="end" :label="t(place.label)" :value="ownOpen(place.from)" :options="openPicks(place.from)" @pick="setOpen(place.from, $event)" />
+        </div>
       </div>
     </section>
 
@@ -420,7 +419,6 @@ function setOpen(from: OpenFrom, value: string): void {
 /* The kit's fields (`data-h="field"` on the control itself): the kit draws the plate and lights it
    while it has the keyboard; the CSS glass is hud.css's. No ground or border of their own. */
 .field input,
-.pick select,
 .pick input.code {
   height: 28px;
   padding: 0 10px;
@@ -432,7 +430,6 @@ function setOpen(from: OpenFrom, value: string): void {
 }
 
 :root.h-gl .field input,
-:root.h-gl .pick select,
 :root.h-gl .pick input.code {
   background-color: transparent;
 }
@@ -526,20 +523,11 @@ function setOpen(from: OpenFrom, value: string): void {
   min-width: 0;
 }
 
-/* A pick: the kit's plate with its value and a small chevron; the menu is the system's own (as
-   Settings' are). */
-.pick select {
+/* A pick from a list (KitSelect) at its line's end. */
+.pick-list {
   flex-shrink: 0;
   max-width: 70%;
   min-width: 132px;
-  padding-right: 28px;
-  font-size: 12px;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 15px) 50%, calc(100% - 11px) 50%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
 }
 
 .form-actions {

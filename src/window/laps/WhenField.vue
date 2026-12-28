@@ -284,7 +284,7 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
         <input data-h="field" class="input mono cron" spellcheck="false" :value="when.expr" placeholder="0 9 * * 1-5" :aria-label="t('laps.when.cron')" @change="setCron" />
       </template>
 
-      <div data-h="seg" v-if="days !== null" class="seg small days" role="group" :aria-label="t('laps.when.days')">
+      <div data-h="seg" data-multi v-if="days !== null" class="seg small days" role="group" :aria-label="t('laps.when.days')">
         <button v-for="day in DAYS" :key="day" type="button" :aria-pressed="dayOn(day)" :class="{ on: dayOn(day) }" @click="toggleDay(day)">{{ weekdayShort(day) }}</button>
       </div>
     </div>

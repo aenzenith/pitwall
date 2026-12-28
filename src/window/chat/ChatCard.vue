@@ -478,8 +478,7 @@ function refocus(): void {
 }
 
 .cc-input,
-.cc-textarea,
-.cc-select {
+.cc-textarea {
   box-sizing: border-box;
   width: 100%;
   border: 1px solid var(--line-strong);
@@ -491,8 +490,7 @@ function refocus(): void {
   outline: none;
 }
 
-.cc-input,
-.cc-select {
+.cc-input {
   height: 30px;
   padding: 0 9px;
 }
@@ -512,8 +510,7 @@ function refocus(): void {
 }
 
 .cc-input:focus,
-.cc-textarea:focus,
-.cc-select:focus {
+.cc-textarea:focus {
   border-color: var(--line-lit);
 }
 
@@ -748,7 +745,7 @@ function refocus(): void {
   background: transparent;
 }
 
-:root.h-gl :is(.cc-textarea, .cc-input, .cc-select)[data-h] {
+:root.h-gl :is(.cc-textarea, .cc-input)[data-h] {
   border-color: transparent;
   border-radius: 0;
   background: transparent;

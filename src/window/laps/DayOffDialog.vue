@@ -77,14 +77,14 @@ async function apply(): Promise<void> {
     <div class="body" data-h="list" role="radiogroup" :aria-label="t('laps.dayOff.title', { name })">
       <span class="when">{{ line }}</span>
       <label :class="['choice', { on: !every }]" data-h="row">
-        <input v-model="every" type="radio" name="day-off" :value="false" />
+        <input data-h="check" v-model="every" type="radio" name="day-off" :value="false" />
         <span class="choice-text">
           <span class="choice-title">{{ t("laps.dayOff.only", { date: whole }) }}</span>
           <span class="hint">{{ t("laps.dayOff.only.hint", { weekday }) }}</span>
         </span>
       </label>
       <label v-if="weekly" :class="['choice', { on: every }]" data-h="row">
-        <input v-model="every" type="radio" name="day-off" :value="true" />
+        <input data-h="check" v-model="every" type="radio" name="day-off" :value="true" />
         <span class="choice-text">
           <span class="choice-title">{{ t("laps.dayOff.every", { weekday }) }}</span>
           <span class="hint">{{ t("laps.dayOff.every.hint", { weekday }) }}</span>
@@ -143,7 +143,6 @@ async function apply(): Promise<void> {
   height: 15px;
   margin: 1px 0 0;
   flex-shrink: 0;
-  accent-color: var(--text-strong);
 }
 
 .choice-text {

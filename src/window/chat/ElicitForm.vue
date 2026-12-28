@@ -3,6 +3,7 @@ import { computed, reactive, ref } from "vue";
 
 import { composing } from "../../lib/platform";
 import Icon from "../../components/Icon.vue";
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import Spinner from "../../components/Spinner.vue";
 import { formOptions, type FormOption } from "../../lib/chat/cards";
 import type { ChatAnswer, ElicitationRequest } from "../../lib/chat/wire";
@@ -95,6 +96,11 @@ function key(event: KeyboardEvent): boolean {
   return false;
 }
 
+/** One of a list, with "none" first where it may be left out. */
+function choices(each: Field): KitOption[] {
+  return each.required ? each.options : [{ value: "", label: t("chatInput.elicit.none"), quiet: true }, ...each.options];
+}
+
 /** The answer wasn't taken: the card can be answered again. */
 function again(): void {
   sent.value = null;
@@ -129,12 +135,16 @@ defineExpose({ key, again });
         </label>
       </div>
       <template v-else>
-        <label class="name" :for="`el-${each.name}`">{{ each.label }}<span v-if="each.required" class="req" :title="t('chatInput.elicit.required')"> *</span></label>
-        <select v-if="each.kind === 'enum'" :id="`el-${each.name}`" v-model="texts[each.name]" data-h="field" class="cc-select" :disabled="!!sent">
-          <option v-if="!each.required" value="">{{ t("chatInput.elicit.none") }}</option>
-          <option v-else value="" disabled>{{ t("chatInput.elicit.choose") }}</option>
-          <option v-for="option in each.options" :key="option.value" :value="option.value">{{ option.label }}</option>
-        </select>
+        <component :is="each.kind === 'enum' ? 'span' : 'label'" class="name" :for="each.kind === 'enum' ? undefined : `el-${each.name}`">{{ each.label }}<span v-if="each.required" class="req" :title="t('chatInput.elicit.required')"> *</span></component>
+        <KitSelect
+          v-if="each.kind === 'enum'"
+          :options="choices(each)"
+          :value="each.required && !texts[each.name] ? null : String(texts[each.name] ?? '')"
+          :placeholder="t('chatInput.elicit.choose')"
+          :label="each.label"
+          :disabled="!!sent"
+          @pick="texts[each.name] = $event"
+        />
         <input
           v-else
           :id="`el-${each.name}`"
