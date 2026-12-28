@@ -230,6 +230,7 @@ function giveMenu(event: Event): void {
       <span class="bcard-done-title">{{ card.title }}</span>
       <span v-if="cuFailed || openingTip" class="bcard-cu-failed" role="img" :title="cuFailed || openingTip" :aria-label="cuFailed || openingTip"><Icon name="info" :size="12" /></span>
       <span class="bcard-time">{{ dated ? stamp(card.movedAt, Date.now()) : clock(card.movedAt) }}</span>
+      <p v-if="error" class="bcard-error" role="alert">{{ error }}</p>
     </template>
 
     <template v-else>
@@ -843,7 +844,8 @@ function giveMenu(event: Event): void {
   margin-top: 0;
 }
 
-.row .bcard-error {
+.row .bcard-error,
+.done .bcard-error {
   flex: 0 0 100%;
 }
 
@@ -859,6 +861,15 @@ function giveMenu(event: Event): void {
   padding: 8px 8px 7px 12px;
   font-size: 12.5px;
   color: var(--text-muted);
+}
+
+/* Why it wasn't given, on a line under its own. */
+.bcard.done:has(.bcard-error) {
+  flex-wrap: wrap;
+}
+
+.bcard.done:has(.bcard-error) .bcard-done-title {
+  flex: 1 1 0;
 }
 
 .bcard.done .bcard-spin {

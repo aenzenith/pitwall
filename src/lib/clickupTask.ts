@@ -11,7 +11,7 @@ import { dayName } from "./day";
 import { t } from "./i18n";
 import { invoke } from "./invoke";
 import { cardRequest } from "./panel";
-import { board } from "./store";
+import { board, loadBoard } from "./store";
 
 export type Person = { id: number; name: string };
 export type StatusInfo = { name: string; kind: string };
@@ -124,8 +124,10 @@ let listening = false;
 export async function listenTask(): Promise<void> {
   if (listening) return;
   listening = true;
-  await listen<{ card?: string | null }>("reveal-task", (event) => {
+  await listen<{ card?: string | null }>("reveal-task", async (event) => {
     pageAsked.value = "board";
+    // The click made the window: its board may still be on its way.
+    if (!board.value) await loadBoard();
     const card = board.value?.find((known) => known.id === event.payload.card);
     if (!card) return;
     cardRequest.value = { id: card.id, path: card.path };
@@ -176,10 +178,14 @@ export function useTask(id: Ref<string>) {
   /** The changes on their way. */
   const working = ref(0);
   let queue: Promise<unknown> = Promise.resolve();
+  /** The task as ClickUp last had it, before the guesses on the screen now. */
+  let known: TaskView | null = null;
   let readAt = 0;
   /** Counts the changes sent and come back: a reading asked for before one shows what was. */
   let turn = 0;
   let choicesOf = "";
+  /** A change on the screen didn't go since the task was last shown as ClickUp has it. */
+  let missed = false;
   let undoTimer: ReturnType<typeof setTimeout> | undefined;
 
   function forgetUndo(): void {
@@ -188,7 +194,8 @@ export function useTask(id: Ref<string>) {
   }
 
   function show(next: TaskView): void {
-    view.value = next;
+    view.value = known = next;
+    missed = false;
     failure.value = null;
     const place = `${next.list}/${next.space}`;
     if (choicesOf === place) return;
@@ -199,7 +206,8 @@ export function useTask(id: Ref<string>) {
     );
   }
 
-  async function read(): Promise<void> {
+  /** False when it couldn't be read. */
+  async function read(): Promise<boolean> {
     const task = id.value;
     const asked = turn;
     readAt = Date.now();
@@ -207,14 +215,16 @@ export function useTask(id: Ref<string>) {
       const next = await taskApi.view(task);
       // One asked for before a change, or while one is on its way, would take it off the screen.
       if (task === id.value && ((!working.value && asked === turn) || !view.value)) show(next);
+      return true;
     } catch (reason) {
-      if (task !== id.value) return;
+      if (task !== id.value) return false;
       const failed = failureOf(reason);
       // Gone from ClickUp, or out of the account's reach: what stood here is no longer the task.
       if (!view.value || failed.kind === "notFound") {
-        view.value = null;
+        view.value = known = null;
         failure.value = failed;
       }
+      return false;
     }
   }
 
@@ -241,10 +251,14 @@ export function useTask(id: Ref<string>) {
         notice.value = failureText(failed);
         forgetUndo();
       }
+      if (failed && task === id.value) missed = true;
       if (task !== id.value) return failed;
+      // One that went is how ClickUp has the task now, even while others wait behind it.
+      if (after && !options.other && after.id === task) known = after;
       if (working.value) return failed;
       if (after && !options.other && after.id === task) show(after);
-      else await read();
+      // Neither the change went nor the task could be read: what the screen guessed isn't so.
+      else if (!(await read()) && missed && known && task === id.value && !working.value) show(known);
       return failed;
     });
     queue = sent;
@@ -267,7 +281,8 @@ export function useTask(id: Ref<string>) {
   watch(
     id,
     () => {
-      view.value = null;
+      view.value = known = null;
+      missed = false;
       failure.value = null;
       notice.value = "";
       forgetUndo();
@@ -350,17 +365,4 @@ export function mergeTalk(shown: Said[], fresh: Said[]): Said[] {
   // Older ones alone: one missing from the page read again was deleted.
   const older = first === null ? [] : shown.filter((said) => !ids.has(said.id) && (said.at ?? 0) < first);
   return [...older, ...fresh];
-}
-
-export function sizeText(bytes: number | null): string {
-  if (bytes === null) return "";
-  if (bytes < 1000) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
-  let value = bytes / 1000;
-  let at = 0;
-  while (value >= 1000 && at < units.length - 1) {
-    value /= 1000;
-    at += 1;
-  }
-  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[at]}`;
 }

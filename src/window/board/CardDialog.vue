@@ -107,7 +107,9 @@ const cuBound = computed(() => (project.value ? (clickupOf(snapshot.value, proje
 const cuShown = computed(() => clickupReady(snapshot.value) && (!!cuBound.value || !!task.value));
 const cuQuery = ref("");
 const cuTasks = ref<TaskRow[] | null>(null);
-const cuBusy = ref(false);
+/** The list's tasks are on their way; a task picked, or a pasted link, is read. */
+const cuLoading = ref(false);
+const cuPicking = ref(false);
 const cuOn = ref(0);
 /** The list's tasks that hold what was typed, those on the board after the others. */
 const cuResults = computed(() => {
@@ -122,17 +124,28 @@ let cuEpoch = 0;
 
 /** The list's open tasks, read once, as the search begins. */
 async function cuLoad(): Promise<void> {
-  if (cuTasks.value || cuBusy.value || !cuBound.value) return;
+  if (cuTasks.value || cuLoading.value || !cuBound.value) return;
   const epoch = cuEpoch;
-  cuBusy.value = true;
+  cuLoading.value = true;
   try {
     const rows = await clickup.tasks(draft.value.path);
     if (epoch === cuEpoch) cuTasks.value = rows;
   } catch (reason) {
     if (epoch === cuEpoch) error.value = failureText(reason);
   } finally {
-    if (epoch === cuEpoch) cuBusy.value = false;
+    if (epoch === cuEpoch) cuLoading.value = false;
   }
+}
+
+/** The task being read, and the count of those asked for: only the last one binds the card. */
+let cuReading: Promise<void> | null = null;
+let cuAsked = 0;
+
+/** What is being read is wanted no more: another text, a new task or another project. */
+function cuForget(): void {
+  cuAsked++;
+  cuReading = null;
+  cuPicking.value = false;
 }
 
 /** What the dialog itself put into the title and the note from the task picked: a field that
@@ -142,15 +155,18 @@ const filled = { title: "", note: "" };
 
 /** Task `id` (a result) or a pasted link: read whole, it binds the card and fills its title and
  * note with its name and description, where they are empty or still a task's. One a card holds
- * already is refused. */
-async function cuPick(id: string): Promise<void> {
-  if (cuBusy.value) return;
-  const epoch = cuEpoch;
-  cuBusy.value = true;
+ * already is refused. The list may still be on its way: neither waits for the other. */
+function cuPick(id: string): Promise<void> {
+  cuForget();
+  return (cuReading = cuRead(id, cuAsked));
+}
+
+async function cuRead(id: string, asked: number): Promise<void> {
+  cuPicking.value = true;
   error.value = "";
   try {
     const picked = await clickup.task(id);
-    if (epoch !== cuEpoch) return;
+    if (asked !== cuAsked) return;
     if (picked.board && picked.id !== props.card?.clickup?.id) {
       error.value = t("clickup.error.onBoard");
       return;
@@ -170,11 +186,14 @@ async function cuPick(id: string): Promise<void> {
       editor.value?.setText(picked.note);
     }
   } catch (reason) {
-    if (epoch === cuEpoch) error.value = failureText(reason);
+    if (asked === cuAsked) error.value = failureText(reason);
   } finally {
-    if (epoch === cuEpoch) cuBusy.value = false;
+    if (asked === cuAsked) cuForget();
   }
 }
+
+/** A link in the search that bound nothing yet: a save reads it first. */
+const cuLink = computed(() => (cuShown.value && cuBound.value && !task.value && !newOn.value && isTaskLink(cuQuery.value) ? cuQuery.value.trim() : ""));
 
 // A new card's project changed (on every project's board), or its list: the tasks found are
 // the other one's, and so is a task picked from them.
@@ -183,7 +202,8 @@ watch(
   () => {
     cuEpoch++;
     cuTasks.value = null;
-    cuBusy.value = false;
+    cuLoading.value = false;
+    cuForget();
     cuOn.value = 0;
     newTask.value = false;
     if (!props.card) task.value = null;
@@ -214,6 +234,7 @@ function cuKey(event: KeyboardEvent): void {
 
 watch(cuQuery, (text) => {
   cuOn.value = 0;
+  cuForget();
   // A link pasted whole is read at once.
   if (isTaskLink(text) && /\/t\/[A-Za-z0-9]+\/?$/.test(text.trim())) void cuPick(text.trim());
 });
@@ -234,6 +255,16 @@ function cuNew(): void {
   newTask.value = true;
   cuQuery.value = "";
 }
+
+// The search goes as a task is bound, and the keyboard was in it: outside the dialog no key of it
+// works (⌘↵, Esc), so the title takes it.
+watch(
+  [task, newOn],
+  () => {
+    if (dialog.value?.open && !dialog.value.contains(document.activeElement)) titleInput.value?.focus();
+  },
+  { flush: "post" },
+);
 
 const dirty = computed(() => draft.value.title.trim() !== initial.title.trim() || draft.value.note.trim() !== initial.note.trim() || cuChanged.value || newOn.value);
 
@@ -401,6 +432,14 @@ const saves = noteSaves(initial.note);
 
 async function submit(): Promise<void> {
   if (saving.value) return;
+  // Its task's link is read first: the card is never saved without the task it names. One that
+  // can't be read says why, and the card waits.
+  if (cuLink.value) {
+    saving.value = true;
+    await (cuReading ?? cuPick(cuLink.value));
+    saving.value = false;
+    if (!task.value || !dialog.value?.open) return;
+  }
   const title = draft.value.title.trim();
   const text = draft.value.note.trim();
   if (!title) {
@@ -609,7 +648,7 @@ function onNoteArea(event: MouseEvent): void {
                     @focus="cuLoad"
                     @keydown="cuKey"
                   />
-                  <Spinner v-if="cuBusy" :size="11" />
+                  <Spinner v-if="cuLoading || cuPicking" :size="11" />
                   <button v-if="newOffered" type="button" class="cu-chip" data-h="btn" data-quiet @click="cuNew"><Icon name="plus" :size="11" />{{ t("clickup.create.newTask") }}</button>
                 </template>
               </span>

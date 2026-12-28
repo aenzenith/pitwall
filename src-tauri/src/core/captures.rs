@@ -540,7 +540,9 @@ impl Core {
         let started = Instant::now();
         let Some(wanted) = self.capture_wanted(&card.path).filter(|wanted| !wanted.pages.is_empty()) else {
             // What a give before this one took is no longer from before this work.
-            self.captures_drop(&card.id);
+            if self.captures_drop(&card.id) {
+                self.captures_told();
+            }
             return false;
         };
         if !is_card(&card.id) {
@@ -705,11 +707,12 @@ impl Core {
         self.captures_told();
     }
 
-    /// Lets go of card `id`'s pictures, and of the ones being taken of it.
-    fn captures_drop(&self, id: &str) {
+    /// Lets go of card `id`'s pictures, and of the ones being taken of it. False: it had none. The
+    /// windows are told by who calls (`captures_told`).
+    fn captures_drop(&self, id: &str) -> bool {
         let had = |held: &Held| held.sets.contains_key(id) || held.runs.contains_key(id);
         if !had(&self.captures.held()) {
-            return;
+            return false;
         }
         let _files = self.captures.files.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         {
@@ -722,6 +725,7 @@ impl Core {
         if is_card(id) {
             let _ = fs::remove_dir_all(self.captures.folder(id));
         }
+        true
     }
 
     /// The pictures of cards that are done, deleted, in another project or too old go: with the board as it is on the

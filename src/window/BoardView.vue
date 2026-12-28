@@ -620,6 +620,11 @@ function openTasks(id: string): void {
 /** The selected card's details offer to open a task for it. */
 const selectedOffer = computed(() => !!selected.value && canOpenTask(selected.value) && !selected.value.clickupOpening && !!taskProject(selected.value));
 
+/** A card just added shows: a search it doesn't fit is emptied. */
+function clearOver(id: string): void {
+  if (!shownIds.value.has(id)) query.value = "";
+}
+
 /** The tasks taken are cards up next; the last one is selected, as an added card is. */
 function taken(cards: Card[]): void {
   if (!cards.length) return;
@@ -627,6 +632,7 @@ function taken(cards: Card[]): void {
   const fresh = cards.filter((card) => !known.has(card.id));
   if (board.value && fresh.length) board.value = [...toRaw(board.value), ...fresh];
   selectedId.value = cards[cards.length - 1].id;
+  for (const card of cards) clearOver(card.id);
   handover.value = { gone: null };
 }
 
@@ -645,6 +651,7 @@ function askDelete(id: string): void {
 function added(card: Card): void {
   if (board.value && !board.value.some((c) => c.id === card.id)) board.value = [...toRaw(board.value), card];
   selectedId.value = card.id;
+  clearOver(card.id);
   handover.value = { gone: null };
 }
 
@@ -686,7 +693,10 @@ function cardMenu(at: MenuPoint, id: string): void {
   const card = byId.value.get(id);
   if (!card) return;
   const columns = COLUMNS.filter((column) => column !== card.column && (column !== "claude" || listed.value.has(card.path)));
+  // What its button gives it with, in the button's words: only a card that has one.
+  const gives = card.column === "queued" && !card.schedule && listed.value.has(card.path);
   void menu.popup(at, [
+    ...(gives ? [{ text: t(agentKey("board.give", actions.agentFor(id))), enabled: !busy.value[id], action: () => give(id, "new") }] : []),
     { text: t("common.edit"), action: () => edit(id) },
     { text: t("board.move"), enabled: !busy.value[id], items: columns.map((column) => ({ text: t(columnLabel(column, agentsOn.value)), action: () => moveToEnd(id, column) })) },
     // Its text, to paste into a session by hand: the card stays where it is.

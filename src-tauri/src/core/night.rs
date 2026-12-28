@@ -360,14 +360,41 @@ impl Event {
     }
 }
 
-/// An agent's week as last read in the shift, and what the shift saw used of it.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+/// An agent's week as last read in the shift, the account in use whose week it is, and what the
+/// shift saw used of it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct WeekSeen {
     used: f64,
     #[serde(default)]
     refill: Option<u64>,
+    #[serde(default)]
+    account: Option<String>,
     spent: f64,
+}
+
+impl WeekSeen {
+    /// The week as read now. Only what was used within one account's week, or of its new one once it
+    /// refilled, is the shift's: another account's use was there before, and a lower share of the
+    /// same week is an older reading of it.
+    fn read(&mut self, used: f64, refill: Option<u64>, account: Option<&String>) {
+        if account.is_some() && self.account.is_some() && self.account.as_ref() != account {
+            (self.used, self.refill, self.account) = (used, refill, account.cloned());
+            return;
+        }
+        // The moment is told anew with each reading, seconds apart.
+        let refilled = match (self.refill, refill) {
+            (Some(was), Some(is)) => is > was.saturating_add(60 * 60 * 1000),
+            _ => used < self.used,
+        };
+        if refilled {
+            (self.used, self.refill) = (0.0, refill);
+        }
+        self.spent += (used - self.used).max(0.0);
+        self.used = self.used.max(used);
+        self.refill = refill.or(self.refill);
+        self.account = account.cloned().or(self.account.take());
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -450,6 +477,8 @@ struct World {
     cards: HashMap<String, Seen>,
     on: HashSet<Agent>,
     fuel: HashMap<Agent, Reading>,
+    /// The account in use each of those is of.
+    accounts: HashMap<Agent, String>,
     listed: HashSet<String>,
     /// Folders an agent not the shift's is at work in.
     busy: Vec<String>,
@@ -675,9 +704,8 @@ impl Shift {
             let Some((used, refill)) = fuel.week else {
                 continue;
             };
-            let seen = self.weeks.entry(*agent).or_insert(WeekSeen { used, refill, spent: 0.0 });
-            seen.spent += if used >= seen.used { used - seen.used } else { used };
-            (seen.used, seen.refill) = (used, refill);
+            let account = world.accounts.get(agent);
+            self.weeks.entry(*agent).or_insert_with(|| WeekSeen { used, refill, account: account.cloned(), spent: 0.0 }).read(used, refill, account);
         }
         for item in &mut self.items {
             if let (Stage::Running | Stage::Done, Some((ms, share))) = (item.stage, world.cards.get(&item.card).and_then(|card| card.spent)) {
@@ -1562,6 +1590,7 @@ impl Core {
             if let Some(limits) = self.night_limits(agent).filter(fresh) {
                 if let Some(reading) = reading_of(&limits, now) {
                     world.fuel.insert(agent, reading);
+                    world.accounts.insert(agent, crate::accounts::in_use_id(&self.accounts_of(agent)));
                 }
             }
         }

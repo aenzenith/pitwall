@@ -4,7 +4,8 @@ import { ref } from "vue";
 import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { failureText } from "../../../lib/clickup";
-import { sizeText, taskApi, type OpenTask, type TaskFile, type TaskView } from "../../../lib/clickupTask";
+import { taskApi, type OpenTask, type TaskFile, type TaskView } from "../../../lib/clickupTask";
+import { sizeText } from "../../../lib/explorer";
 import { t } from "../../../lib/i18n";
 import ImageLightbox from "../ImageLightbox.vue";
 
@@ -56,7 +57,7 @@ async function look(file: TaskFile): Promise<void> {
     <div v-if="task.files.length" class="files">
       <button v-for="file in task.files" :key="file.id" :ref="(el) => (el ? tiles.set(file.id, el as HTMLElement) : tiles.delete(file.id))" type="button" data-h="btn" class="file" :title="file.name" @click="look(file)">
         <Spinner v-if="reading === file.id" :size="12" /><Icon v-else :name="file.image ? 'image' : 'file'" :size="13" /><span class="fname">{{ file.name }}</span
-        ><span class="meta">{{ sizeText(file.size) }}</span>
+        ><span class="meta">{{ file.size === null ? "" : sizeText(file.size) }}</span>
       </button>
     </div>
     <ImageLightbox v-if="picture" :images="[{ n: 1, src: picture }]" :start="1" :thumb="() => (from ? (tiles.get(from) ?? null) : null)" @close="picture = null" />

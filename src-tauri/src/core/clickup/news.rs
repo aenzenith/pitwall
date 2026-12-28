@@ -47,9 +47,13 @@ impl Core {
             if !self.lock().settings.integrations.clickup.news {
                 return;
             }
-            let Ok(answer) = self.clickup_call(&format!("/task/{task}/comment"), Method::Get) else {
-                // A limit, a token turned down or no network: the next round asks again.
-                return;
+            let answer = match self.clickup_call(&format!("/task/{task}/comment"), Method::Get) {
+                Ok(answer) => answer,
+                // Nothing would answer now: the next round asks again.
+                Err(Problem::Off | Problem::Token | Problem::Limited(_) | Problem::Network | Problem::Timeout | Problem::Server) => return,
+                // This task's own (deleted, or out of the token's reach): the cards after it are
+                // still looked at.
+                Err(_) => continue,
             };
             let me = self.clickup.state().stored.user.as_ref().map(|user| user.id);
             let latest = answer.get("comments").and_then(Value::as_array).into_iter().flatten().filter_map(|comment| ms_of(comment, "date")).max().unwrap_or(0);

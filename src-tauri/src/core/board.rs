@@ -645,6 +645,9 @@ pub(super) struct Board {
     clickup_stamps: HashMap<String, u64>,
     /// The last stamp given.
     clickup_stamped: u64,
+    /// The images cards let go of, by card: their files go once the board is on disk without them
+    /// (`save`), so that a board that couldn't be written never names a file that is gone.
+    images_gone: Vec<(String, CardImage)>,
 }
 
 /// A card given from the line, as `Board::line` keeps it.
@@ -672,12 +675,13 @@ impl Board {
         let (cards, writable, changed, dropped) = read_cards(&file, now);
         let images = file.with_file_name(IMAGES_DIR);
         let filed_waiting = waiting_ids(&cards);
-        let mut board = Self { file, images, cards, writable, resumed: HashMap::new(), pids: HashMap::new(), linked_busy: HashSet::new(), followed: false, giving: HashSet::new(), filed_waiting, line: HashMap::new(), cut: HashMap::new(), just_over: HashMap::new(), quit: false, clickup_moved: Vec::new(), clickup_stamps: HashMap::new(), clickup_stamped: 0, reviewed: Vec::new(), unfinished: Vec::new() };
-        if changed && board.save() {
+        let mut board = Self { file, images, cards, writable, resumed: HashMap::new(), pids: HashMap::new(), linked_busy: HashSet::new(), followed: false, giving: HashSet::new(), filed_waiting, line: HashMap::new(), cut: HashMap::new(), just_over: HashMap::new(), quit: false, clickup_moved: Vec::new(), clickup_stamps: HashMap::new(), clickup_stamped: 0, reviewed: Vec::new(), unfinished: Vec::new(), images_gone: Vec::new() };
+        if changed {
             // Gone from the board's file for good: their images go with them.
             for card in &dropped {
                 board.remove_images(&card.id, &card.images);
             }
+            board.save();
         }
         board
     }
@@ -702,16 +706,24 @@ impl Board {
         Ok(())
     }
 
-    /// Deletes the files of `images`, a card's, and its folder once nothing is left in it. Only
-    /// files the card names go, never a folder with what is in it.
-    pub(super) fn remove_images(&self, id: &str, images: &[CardImage]) {
-        let Some(dir) = self.image_dir(id).filter(|_| !images.is_empty()) else {
-            return;
-        };
-        for image in images {
-            let _ = fs::remove_file(dir.join(image.file_name()));
+    /// The files of `images`, a card's, go with the next write of the board that succeeds.
+    pub(super) fn remove_images(&mut self, id: &str, images: &[CardImage]) {
+        self.images_gone.extend(images.iter().map(|image| (id.to_string(), *image)));
+    }
+
+    /// Deletes the files the board on disk names no more, and a card's folder once nothing is left
+    /// in it. Only files a card named go, never a folder with what is in it; one a card has again
+    /// (pasted anew under its number, brought by a backup) stays.
+    fn sweep_images(&mut self) {
+        for (id, image) in std::mem::take(&mut self.images_gone) {
+            if self.find(&id).is_some_and(|card| card.images.contains(&image)) {
+                continue;
+            }
+            if let Some(dir) = self.image_dir(&id) {
+                let _ = fs::remove_file(dir.join(image.file_name()));
+                let _ = fs::remove_dir(&dir);
+            }
         }
-        let _ = fs::remove_dir(&dir);
     }
 
     /// Writes the board; false when it isn't on disk as it is now.
@@ -731,6 +743,7 @@ impl Board {
         }
         if written.is_ok() {
             self.filed_waiting = waiting_ids(&self.cards);
+            self.sweep_images();
         }
         written.is_ok()
     }
@@ -2687,6 +2700,21 @@ mod tests {
         core.board_delete(&first.id);
         assert!(!folder(&first.id).exists());
         assert_eq!(files(folder(&second.id)), ["1.png"]);
+
+        // A board that couldn't be written still names its images: they stay until one that names
+        // them no more is on disk, and one pasted again under its number isn't taken for them.
+        let file = config.join("board.json");
+        let third = core.board_add(project, "Third", "[Image #1]", &[image(1, 7)]).unwrap();
+        fs::remove_file(&file).unwrap();
+        fs::create_dir_all(file.join("in the way")).unwrap();
+        core.board_edit(&second.id, "Other", "", &[]).unwrap();
+        core.board_edit(&third.id, "Third", "", &[]).unwrap();
+        assert_eq!((files(folder(&second.id)), files(folder(&third.id))), (vec!["1.png".to_string()], vec!["1.png".to_string()]));
+        core.board_edit(&third.id, "Third", "[Image #1]", &[image(1, 8)]).unwrap();
+        fs::remove_dir_all(&file).unwrap();
+        core.board_edit(&third.id, "Third again", "[Image #1]", &[]).unwrap();
+        assert!(!folder(&second.id).exists());
+        assert_eq!(core.board_image(&third.id, 1).unwrap(), image(1, 8).data);
     }
 
     /// Cards of a folder that left the list go to a listed project whole: every card and its
