@@ -4396,7 +4396,7 @@
   "chatDialog.help.key.now": "Claude の作業中でもすぐに送信します。",
   "chatDialog.help.key.stop": "Claude の作業を止めます。",
   "chatDialog.help.key.rewind": "メッセージ欄が空のとき、巻き戻しを開きます。",
-  "chatDialog.help.key.history": "以前に送ったメッセージをたどります。",
+  "chatDialog.help.key.history": "以前に送ったメッセージをたどります。待機中のメッセージがあれば、空の入力欄で ↑ を押すと編集できます。",
   "chatDialog.help.key.mode": "権限モードを切り替えます。",
   "chatDialog.help.key.suggestion": "提案されたメッセージを使います。",
   "chatDialog.help.key.slash": "コマンドを一覧にします。",

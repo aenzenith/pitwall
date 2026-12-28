@@ -4569,7 +4569,7 @@
   "chatDialog.help.key.now": "Sends it at once, even while Claude works.",
   "chatDialog.help.key.stop": "Stops what Claude is doing.",
   "chatDialog.help.key.rewind": "Opens rewind when the message box is empty.",
-  "chatDialog.help.key.history": "Goes through the messages you sent before.",
+  "chatDialog.help.key.history": "Goes through the messages you sent before. While one is queued, ↑ in an empty box edits it.",
   "chatDialog.help.key.mode": "Switches the permission mode.",
   "chatDialog.help.key.suggestion": "Takes the suggested message.",
   "chatDialog.help.key.slash": "Lists the commands.",

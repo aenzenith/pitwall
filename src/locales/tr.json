@@ -4521,7 +4521,7 @@
   "chatDialog.help.key.now": "Claude çalışırken bile mesajı hemen gönderir.",
   "chatDialog.help.key.stop": "Claude'un yaptığı işi durdurur.",
   "chatDialog.help.key.rewind": "Mesaj kutusu boşken geri sarmayı açar.",
-  "chatDialog.help.key.history": "Daha önce gönderdiğin mesajlar arasında gezinir.",
+  "chatDialog.help.key.history": "Daha önce gönderdiğin mesajlar arasında gezinir. Sırada mesaj varken boş kutuda ↑ onu düzenler.",
   "chatDialog.help.key.mode": "İzin kipini değiştirir.",
   "chatDialog.help.key.suggestion": "Önerilen mesajı alır.",
   "chatDialog.help.key.slash": "Komutları listeler.",

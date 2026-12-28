@@ -189,6 +189,27 @@
         "ja": "古いメッセージが必ず読み込まれ、@ の一覧は正しい相手を選び、下書きや設定が消えることもなくなりました。",
         "zh-Hans": "较早的消息总能加载，@ 列表会选对人，草稿和设置也不会再丢失。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "↑ edits the queued message",
+        "tr": "↑ sıradaki mesajı düzenliyor",
+        "de": "↑ bearbeitet die wartende Nachricht",
+        "es": "↑ edita el mensaje en cola",
+        "ru": "↑ правит сообщение в очереди",
+        "ja": "↑ で待機中のメッセージを編集",
+        "zh-Hans": "按 ↑ 编辑排队中的消息"
+      },
+      "body": {
+        "en": "Press ↑ in a chat's empty box to change the message that's waiting, then ↵ to save it. It no longer goes out twice.",
+        "tr": "Sohbetin boş kutusunda ↑ tuşuna bas, bekleyen mesajı değiştir, ↵ ile kaydet. Aynı mesaj artık iki kez gitmiyor.",
+        "de": "Drück ↑ im leeren Feld eines Chats, ändere die wartende Nachricht und sichere sie mit ↵. Sie geht nicht mehr doppelt raus.",
+        "es": "Pulsa ↑ en el cuadro vacío de un chat, cambia el mensaje que espera y guárdalo con ↵. Ya no sale dos veces.",
+        "ru": "Нажмите ↑ в пустом поле чата, поправьте ждущее сообщение и сохраните его клавишей ↵. Дважды оно больше не уходит.",
+        "ja": "チャットの空の入力欄で ↑ を押すと、待っているメッセージを書き直せます。↵ で保存でき、同じものが二度送られることはもうありません。",
+        "zh-Hans": "在聊天的空消息框里按 ↑，就能修改正在等待的消息，再按 ↵ 保存。同一条消息不会再发两遍。"
+      }
     }
   ]
 }

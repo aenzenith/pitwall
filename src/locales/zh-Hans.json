@@ -4396,7 +4396,7 @@
   "chatDialog.help.key.now": "立即发送，即使 Claude 仍在工作。",
   "chatDialog.help.key.stop": "停止 Claude 正在做的事。",
   "chatDialog.help.key.rewind": "消息框为空时打开回退。",
-  "chatDialog.help.key.history": "浏览之前发送的消息。",
+  "chatDialog.help.key.history": "浏览之前发送的消息。有消息在排队时，在空的消息框里按 ↑ 会编辑它。",
   "chatDialog.help.key.mode": "切换权限模式。",
   "chatDialog.help.key.suggestion": "采用建议的消息。",
   "chatDialog.help.key.slash": "列出命令。",

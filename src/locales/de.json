@@ -4568,7 +4568,7 @@
   "chatDialog.help.key.now": "Sendet sofort, auch während Claude noch arbeitet.",
   "chatDialog.help.key.stop": "Hält an, was Claude gerade tut.",
   "chatDialog.help.key.rewind": "Öffnet das Zurückspulen, wenn das Nachrichtenfeld leer ist.",
-  "chatDialog.help.key.history": "Blättert durch deine früheren Nachrichten.",
+  "chatDialog.help.key.history": "Blättert durch deine früheren Nachrichten. Wartet eine Nachricht, bearbeitet ↑ sie im leeren Feld.",
   "chatDialog.help.key.mode": "Wechselt den Berechtigungsmodus.",
   "chatDialog.help.key.suggestion": "Übernimmt die vorgeschlagene Nachricht.",
   "chatDialog.help.key.slash": "Listet die Befehle auf.",

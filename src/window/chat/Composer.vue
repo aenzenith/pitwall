@@ -851,7 +851,7 @@ function onKey(event: KeyboardEvent): void {
       }
       return;
     case "ArrowUp":
-      if (plain && recallUp(el)) event.preventDefault();
+      if (plain && (editLastQueued(el) || recallUp(el))) event.preventDefault();
       return;
     case "ArrowDown":
       if (plain && recallDown(el)) event.preventDefault();
@@ -1384,6 +1384,10 @@ watch(
  * back (`QueuedMessage.held`). */
 const editingQueued = ref<string | null>(null);
 
+function heldEditor(uuid: string): HTMLTextAreaElement | null {
+  return root.value?.querySelector<HTMLTextAreaElement>(`textarea[data-held="${CSS.escape(uuid)}"]`) ?? null;
+}
+
 watch(
   () => editingQueued.value !== null && props.queued.find((each) => each.uuid === editingQueued.value)?.held !== undefined,
   (held) => {
@@ -1391,7 +1395,7 @@ watch(
     if (!held || !uuid) return;
     editingQueued.value = null;
     void nextTick(() => {
-      const editor = root.value?.querySelector<HTMLTextAreaElement>(`textarea[data-held="${CSS.escape(uuid)}"]`);
+      const editor = heldEditor(uuid);
       if (!editor) return;
       // As tall as its words, up to its cap (CSS), then it scrolls.
       if (editor.scrollHeight > editor.clientHeight) editor.style.height = `${editor.scrollHeight}px`;
@@ -1496,6 +1500,18 @@ function editQueuedRow(each: QueuedMessage): void {
   emit("editQueued", each.uuid);
 }
 
+/** ↑ in an empty field while messages wait: the last one that can be edited is, where it stands,
+ * rather than its words copied into the field to go a second time. One open already gets the
+ * keyboard. */
+function editLastQueued(el: HTMLTextAreaElement): boolean {
+  if (el.value || props.disabled) return false;
+  const last = [...props.queued].reverse().find((each) => each.editable);
+  if (!last) return false;
+  if (last.held === undefined) editQueuedRow(last);
+  else heldEditor(last.uuid)?.focus();
+  return true;
+}
+
 /** ⌘C over a queued message's words copies them as they were written, line breaks too: the row
  * draws them on one line, and the web view would copy what it draws. A drag past the row's end
  * ends the selection outside the words; one that holds nothing else is still theirs. */
@@ -1515,6 +1531,8 @@ function copyQueued(event: ClipboardEvent): void {
   event.clipboardData.setData("text/plain", text);
 }
 
+const enterSaves = computed(() => props.settings.sendKey !== "mod-enter");
+
 function heldInput(each: QueuedMessage, event: Event): void {
   emit("heldInput", each.uuid, (event.target as HTMLTextAreaElement).value);
 }
@@ -1528,15 +1546,15 @@ function releaseQueued(each: QueuedMessage, asIs: boolean): void {
   field.value?.focus();
 }
 
-/** Its editor's keys, as an edited message's (ChatTurn): ⌘↩ (Ctrl+Enter) saves, Esc leaves it as it
- * was, Enter is a new line. */
+/** Its editor's keys: the key that sends in the field saves here (Enter, with ⇧Enter a new line,
+ * unless Settings' send key is ⌘↩), ⌘↩ (Ctrl+Enter) always does, Esc leaves it as it was. */
 function heldKey(each: QueuedMessage, event: KeyboardEvent): void {
   if (inComposition(event)) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
     releaseQueued(each, true);
-  } else if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
+  } else if (event.key === "Enter" && ((isMac ? event.metaKey : event.ctrlKey) || (enterSaves.value && !event.shiftKey && !event.altKey))) {
     event.preventDefault();
     releaseQueued(each, false);
   }
@@ -1609,7 +1627,7 @@ onBeforeUnmount(() => {
               </div>
               <textarea :data-held="each.uuid" class="selectable" rows="3" :value="each.held" :aria-label="t('chatInput.queue.edit')" @input="heldInput(each, $event)" @keydown="heldKey(each, $event)"></textarea>
               <div class="qfoot">
-                <span class="qhint">{{ t("chatInput.queue.hint", { keys: isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
+                <span class="qhint">{{ t("chatInput.queue.hint", { keys: enterSaves ? (isMac ? "↩" : "Enter") : isMac ? "⌘↩" : "Ctrl+Enter" }) }}</span>
                 <span class="qgrow"></span>
                 <button type="button" data-h="btn" data-ghostbtn class="qbtn" @click="releaseQueued(each, true)">{{ t("common.cancel") }}</button>
                 <button type="button" data-h="btn" data-primary class="qbtn primary" :disabled="!each.held.trim() && !each.images.length" @click="releaseQueued(each, false)">{{ t("chatInput.queue.save") }}</button>

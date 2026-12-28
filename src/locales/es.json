@@ -4656,7 +4656,7 @@
   "chatDialog.help.key.now": "Lo envía al instante, aunque Claude siga trabajando.",
   "chatDialog.help.key.stop": "Detiene lo que Claude está haciendo.",
   "chatDialog.help.key.rewind": "Abre el retroceso si el cuadro del mensaje está vacío.",
-  "chatDialog.help.key.history": "Recorre los mensajes que enviaste antes.",
+  "chatDialog.help.key.history": "Recorre los mensajes que enviaste antes. Si hay uno en cola, ↑ en el cuadro vacío lo edita.",
   "chatDialog.help.key.mode": "Cambia el modo de permisos.",
   "chatDialog.help.key.suggestion": "Acepta el mensaje sugerido.",
   "chatDialog.help.key.slash": "Muestra los comandos.",

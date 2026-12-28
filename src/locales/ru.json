@@ -4915,7 +4915,7 @@
   "chatDialog.help.key.now": "Отправляет сразу, даже пока Claude работает.",
   "chatDialog.help.key.stop": "Останавливает то, что делает Claude.",
   "chatDialog.help.key.rewind": "Открывает откат, когда поле сообщения пустое.",
-  "chatDialog.help.key.history": "Листает ранее отправленные сообщения.",
+  "chatDialog.help.key.history": "Листает ранее отправленные сообщения. Если сообщение ждёт в очереди, ↑ в пустом поле открывает его для правки.",
   "chatDialog.help.key.mode": "Переключает режим разрешений.",
   "chatDialog.help.key.suggestion": "Подставляет предложенное сообщение.",
   "chatDialog.help.key.slash": "Показывает команды.",
