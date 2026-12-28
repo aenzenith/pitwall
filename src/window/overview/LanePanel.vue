@@ -140,7 +140,7 @@ const laps = computed(() =>
           <button type="button" class="ib" data-h="btn" data-quiet :aria-label="revealLabel" :title="revealLabel" @click="reveal"><Icon name="folder-open" :size="14" /></button>
         </span>
         <span v-else class="picons">
-          <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('switcher.goToProject')" :title="t('switcher.goToProject')" @click="openProject(lane.path)"><Icon name="arrow-up-right" :size="14" /></button>
+          <button type="button" class="ib" data-h="btn" data-quiet :aria-label="t('sessions.openProject')" :title="t('sessions.openProject')" @click="openProject(lane.path)"><Icon name="arrow-up-right" :size="14" /></button>
           <button type="button" class="ib" data-h="btn" data-quiet :aria-label="editorLabel" :title="editorLabel" @click="api.openEditor(lane.path)"><Icon name="editor" :size="14" /></button>
           <button
             type="button"

@@ -7,8 +7,9 @@ import type { Project } from "./types";
 export type Filter = "all" | "running" | "favourites" | "waiting";
 /** A page of the window other than the project list. */
 export type View = "overview" | "day" | "sessions" | "board" | "checkpoint" | "mail" | "gchat" | "laps" | "fuel" | "deps";
-/** A sidebar entry: `add` asks for a folder, `settings` opens over the page shown. */
-export type Page = Filter | View | "add" | "settings";
+/** A sidebar entry: `add` asks for a folder, `settings` opens over the page shown, `canvases` their
+ * window (lib/canvas). */
+export type Page = Filter | View | "canvases" | "add" | "settings";
 
 export const filters: Array<{ id: Filter; label: Key; icon: "grid" | "pulse" | "star" | "chat"; test: (p: Project) => boolean }> = [
   { id: "all", label: "window.filter.all", icon: "grid", test: () => true },
@@ -41,7 +42,7 @@ export function openOrAtWork(project: Project): boolean {
 export type PageEntry = {
   id: Page;
   label: Key;
-  icon: "gauge" | "grid" | "pulse" | "star" | "chat" | "calendar" | "sparkles" | "board" | "pull-request" | "mail" | "laps" | "fuel" | "tools" | "plus" | "settings";
+  icon: "gauge" | "grid" | "pulse" | "star" | "chat" | "calendar" | "sparkles" | "board" | "pull-request" | "mail" | "laps" | "fuel" | "tools" | "layout" | "plus" | "settings";
   test?: (p: Project) => boolean;
 };
 
@@ -57,6 +58,7 @@ export const pages: PageEntry[] = [
   { id: "laps", label: "laps.nav", icon: "laps" },
   { id: "fuel", label: "fuel.nav", icon: "fuel" },
   { id: "deps", label: "deps.nav", icon: "tools" },
+  { id: "canvases", label: "canvas.title", icon: "layout" },
   { id: "add", label: "window.addProject", icon: "plus" },
   { id: "settings", label: "common.settings", icon: "settings" },
 ];

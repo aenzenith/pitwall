@@ -253,7 +253,7 @@ const pageMatches = computed<PageMatch[]>(() => {
   // Kontrol noktası is there while Bitbucket or GitHub is, and Posta while it is on, as in the sidebar.
   const hosts = snapshot.value?.hosts;
   const mail = !!snapshot.value?.settings.integrations?.mail?.on;
-  const shown = pages.filter((page) => (page.id !== "checkpoint" || !!(hosts?.bitbucket || hosts?.github)) && (page.id !== "mail" || mail) && (page.id !== "gchat" || !!snapshot.value?.settings.integrations?.gchat?.on));
+  const shown = pages.filter((page) => (page.id !== "checkpoint" || !!(hosts?.bitbucket || hosts?.github)) && (page.id !== "mail" || mail) && (page.id !== "gchat" || !!snapshot.value?.settings.integrations?.gchat?.on) && (page.id !== "canvases" || !!snapshot.value?.canvasWindow));
   if (!q) return shown.map((page) => ({ page, score: 0, hits: new Set<number>() }));
 
   const found: PageMatch[] = [];
@@ -340,7 +340,7 @@ function open(p: Project | null): void {
 }
 
 /** What ↵ on the selected project does, for the foot. */
-const OPEN_HINTS = { terminal: "open.terminal", list: "switcher.goToProject", editor: "common.openInEditor", files: "files.show" } as const;
+const OPEN_HINTS = { terminal: "open.terminal", list: "sessions.openProject", editor: "common.openInEditor", files: "files.show" } as const;
 
 function toggle(p: Project | null): void {
   if (!p || p.status === "busy") return;
@@ -439,6 +439,8 @@ async function askDelta(show: boolean): Promise<void> {
 
 /** A page: Pitwall's window, on it. */
 function openPage(page: Page): void {
+  // The canvases have no page: their window comes up where it is shown (canvas.rs, `open`).
+  if (page === "canvases") return void api.canvasWindow();
   void emitTo("main", "reveal-page", { page });
   void api.openWindow();
 }
@@ -871,7 +873,7 @@ onBeforeUnmount(() => {
     <footer v-else-if="current?.kind === 'link'" class="foot">
       <span><kbd>{{ keys("Enter") }}</kbd> {{ t("common.openInBrowser") }}</span>
       <span><kbd>{{ keys("mod+C") }}</kbd> {{ t("link.copyAddress") }}</span>
-      <span><kbd>{{ keys("mod+Enter") }}</kbd> {{ t("switcher.goToProject") }}</span>
+      <span><kbd>{{ keys("mod+Enter") }}</kbd> {{ t("sessions.openProject") }}</span>
       <span class="grow"></span>
       <span><kbd>{{ keys("mod+P") }}</kbd> {{ t("switcher.openPitwall") }}</span>
     </footer>
@@ -887,9 +889,12 @@ onBeforeUnmount(() => {
       <span><kbd>{{ keys("mod+P") }}</kbd> {{ t("switcher.openPitwall") }}</span>
     </footer>
     <footer v-else class="foot">
-      <span><kbd>{{ keys("Enter") }}</kbd> {{ t(selected?.claude ? "switcher.openMarkSeen" : selected ? OPEN_HINTS[openTarget(selected.path, "outside")] : "common.openInEditor") }}</span>
-      <span><kbd>{{ keys("mod+Enter") }}</kbd> {{ t(selected?.status === "running" ? "common.stop" : "common.start") }}</span>
-      <span><kbd>{{ keys("mod+B") }}</kbd> {{ t("switcher.browser") }}</span>
+      <!-- What the keys do to the project picked: nothing found, they do nothing. -->
+      <template v-if="selected">
+        <span><kbd>{{ keys("Enter") }}</kbd> {{ t(selected.claude ? "switcher.openMarkSeen" : OPEN_HINTS[openTarget(selected.path, "outside")]) }}</span>
+        <span><kbd>{{ keys("mod+Enter") }}</kbd> {{ t(selected.status === "running" ? "common.stop" : "common.start") }}</span>
+        <span><kbd>{{ keys("mod+B") }}</kbd> {{ t("switcher.browser") }}</span>
+      </template>
       <span class="grow"></span>
       <span><kbd>{{ keys("mod+P") }}</kbd> {{ t("switcher.openPitwall") }}</span>
     </footer>

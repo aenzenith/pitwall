@@ -714,8 +714,8 @@ onMounted(() => {
             <span v-if="view" :class="['tab-count', { hot: f.id === 'waiting' && counts.waiting > 0, total: f.id === 'all' }]">{{ counts[f.id] }}</span>
           </button>
         </div>
-        <!-- The user's shelves beside the states: the archive, the unread, a group. Its mark alone
-             while every session shows. -->
+        <!-- The user's shelves beside the states: the archive, the unread, a group. Named as what it
+             holds while every session shows, else as the shelf picked. -->
         <button
           type="button"
           :class="['shelf-pick', { on: shelf !== 'all' }]"
@@ -727,7 +727,7 @@ onMounted(() => {
           @click="shelfMenu"
         >
           <Icon name="filter" :size="12" />
-          <span v-if="shelf !== 'all'" class="shelf-text">{{ shelfName(shelf) }}</span>
+          <span class="shelf-text">{{ shelf === "all" ? t("chatSurface.shelf.name") : shelfName(shelf) }}</span>
         </button>
         <!-- Beside the projects: whose sessions, while more than one agent is on. -->
         <button v-if="multiAgent" type="button" class="agent-pick" data-h="btn" aria-haspopup="menu" :aria-label="t('sessions.filter.agentLabel')" :title="t('sessions.filter.agentLabel')" @click="agentMenu">
@@ -1122,6 +1122,8 @@ input[type="search"]::placeholder {
    than the pickers are. A shelf's name gives way before a tab's does. */
 .shelf-pick {
   flex-shrink: 1000;
+  /* Not the quiet button's square (hud.css): a name stands beside the mark. */
+  width: auto;
   min-width: 28px;
   height: 28px;
   margin-left: -8px;
@@ -1166,9 +1168,8 @@ input[type="search"]::placeholder {
   text-overflow: ellipsis;
 }
 
-/* Where the tabs are their marks, the shelf is its mark too (lit while one is picked; its name in
-   the tooltip). */
-@container (max-width: 584px) {
+/* Narrower still, the shelf is its mark alone (lit while one is picked; its name in the tooltip). */
+@container (max-width: 430px) {
   .shelf-text {
     display: none;
   }

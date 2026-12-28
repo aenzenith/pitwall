@@ -925,6 +925,7 @@ let unlistenDeltaAsked: UnlistenFn | null = null;
  * project" asks for the folder; any other page closes Settings, which would cover it. */
 function revealPage(page: Page, tab?: SettingsTab): void {
   if (page === "settings") openSettings(tab);
+  else if (page === "canvases") showCanvas();
   else if (page === "add") void api.pickFolder();
   else {
     settingsOpen.value = false;
@@ -1108,7 +1109,7 @@ onMounted(async () => {
   // Codex's alert opens it on Codex.
   unlistenFuelReveal = await listen<{ agent?: Agent } | null>("reveal-fuel", (event) => {
     fuelPicked.value = agentOf(event.payload?.agent);
-    view.value = "fuel";
+    revealPage("fuel");
   });
   // Bringing up a Claude session that runs in one of Pitwall's terminals: that terminal.
   unlistenTerminal = await listen<{ path: string; id: number }>("reveal-terminal", (event) => void revealTerminal(event.payload.path, event.payload.id));
