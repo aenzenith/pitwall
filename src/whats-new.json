@@ -88,6 +88,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "A lap you skip stays skipped",
+        "tr": "Atladığın tur atlanmış kalıyor",
+        "de": "Übersprungene Runden bleiben übersprungen",
+        "es": "Una vuelta que saltas se queda saltada",
+        "ru": "Пропущенный круг остаётся пропущенным",
+        "ja": "スキップしたラップはそのまま",
+        "zh-Hans": "跳过的圈次不会再跑"
+      },
+      "body": {
+        "en": "Checkpoint also shows the runs that wait for someone's approval, and the projects it couldn't read.",
+        "tr": "Kontrol noktası da birinin onayını bekleyen koşuları ve okunamayan projeleri gösteriyor.",
+        "de": "Der Checkpoint zeigt außerdem Läufe, die auf eine Freigabe warten, und Projekte, die er nicht lesen konnte.",
+        "es": "El punto de control muestra además las ejecuciones que esperan una aprobación y los proyectos que no pudo leer.",
+        "ru": "Контрольная точка показывает и прогоны, которые ждут одобрения, и проекты, которые не удалось прочитать.",
+        "ja": "チェックポイントには、承認を待っている実行と、読み取れなかったプロジェクトも表示されます。",
+        "zh-Hans": "检查点还会显示等待批准的运行，以及无法读取的项目。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "Google Chat, smoothed out",
         "tr": "Google Chat'in pürüzleri giderildi",
         "de": "Google Chat läuft runder",

@@ -9,7 +9,7 @@ import { blockedSessions } from "../blockedOffer";
 import { decidingSessions } from "../canvas";
 import { clock, codeOf, failedStep, hostSettings, greenGone, isHidden, runEnd } from "../checkpoint";
 import { t } from "../i18n";
-import { lapAgent } from "../laps";
+import { laneRunText, lapAgent, runWaits } from "../laps";
 import { meetings, SERVICE_NAMES } from "../meetings";
 import { cardOf, coming } from "../nightShift";
 import { fuels, lanes, lapAhead, lapList, lapOn, today, unreadRun, waiting } from "../overview";
@@ -74,14 +74,15 @@ export const road = computed<Road>(() => {
       const unread = unreadRun(lap);
       const base = { lap: lap.id, name: lap.name, where, agent: lapAgent(lap), tool: null, failed };
       if (lap.running) {
-        const wait = lap.running.permission !== null;
-        gantries.push({ ...base, key: `run:${lap.id}`, kind: wait ? "wait" : "run", at: minutes(lap.running.startedAt), tool: lap.running.permission });
+        const asks = !!lap.running.asking;
+        const wait = runWaits(lap.running);
+        gantries.push({ ...base, key: `run:${lap.id}`, kind: wait ? "wait" : "run", at: minutes(lap.running.startedAt), tool: lap.running.permission, asks });
       } else if (failed && last) gantries.push({ ...base, key: `fail:${lap.id}`, kind: "fail", at: minutes(last.due) });
       else if (unread) gantries.push({ ...base, key: `done:${lap.id}`, kind: "done", at: minutes(unread.due), ended: unread.result });
       if (lapAhead(lap, agentOn) && lap.nextAt !== null) gantries.push({ ...base, key: `next:${lap.id}`, kind: "next", at: minutes(lap.nextAt) });
       continue;
     }
-    if (lap.running) gates.push({ key: `run:${lap.id}`, lap: lap.id, lane, at: minutes(lap.running.startedAt), name: lap.name, running: true });
+    if (lap.running) gates.push({ key: `run:${lap.id}`, lap: lap.id, lane, at: minutes(lap.running.startedAt), name: lap.name, running: true, says: laneRunText(lap.running, lap), ...(runWaits(lap.running) ? { waits: lapAgent(lap) } : {}) });
     else {
       // A run that ended and whose result wasn't opened yet: a gate at its moment, until it is.
       const unread = unreadRun(lap);

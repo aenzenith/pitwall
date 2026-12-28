@@ -148,14 +148,23 @@ impl Laps {
     /// The moments still to come of `lap` on `date` (none while it is off or paused, or on a
     /// day off of it).
     pub(super) fn planned_on(&self, lap: &Lap, date: &str, now: u64) -> Vec<u64> {
-        if !lap.on || lap.paused.is_some() || lap.days_off.iter().any(|off| off == date) {
+        if lap.days_off.iter().any(|off| off == date) {
+            return Vec::new();
+        }
+        self.moments_on(lap, date, now)
+    }
+
+    /// `planned_on` with a day off's moments too, which the day's list shows as off: one rule for
+    /// the month and the day.
+    pub(super) fn moments_on(&self, lap: &Lap, date: &str, now: u64) -> Vec<u64> {
+        if !lap.on || lap.paused.is_some() {
             return Vec::new();
         }
         let moments = match lap.when {
             When::Refill => self.fuel_of(lap).map(|fuel| fuel.refills.iter().copied().filter(|&at| when::date_of(at).0 == date).collect()).unwrap_or_default(),
             _ => when::on_day(&lap.when, date),
         };
-        moments.into_iter().filter(|&at| at > now && !lap.ends.at.is_some_and(|end| at > end)).collect()
+        moments.into_iter().filter(|&at| at > now && !skipped_by_user(lap, at) && !lap.ends.at.is_some_and(|end| at > end)).collect()
     }
 
     /// The second's work on the state alone: nothing starts here and nothing is told.
@@ -259,7 +268,7 @@ impl Laps {
             } else {
                 match lap.when {
                     When::Refill | When::Once { .. } => None,
-                    _ => when::next_after(&lap.when, now.saturating_sub(grace).saturating_sub(1), &lap.days_off).filter(|&moment| moment <= now && moment > at && !lap.ends.at.is_some_and(|end| moment > end)),
+                    _ => when::next_after(&lap.when, now.saturating_sub(grace).saturating_sub(1), &lap.days_off).filter(|&moment| moment <= now && moment > at && !skipped_by_user(lap, moment) && !lap.ends.at.is_some_and(|end| moment > end)),
                 }
             };
             second.records.push(id.clone());

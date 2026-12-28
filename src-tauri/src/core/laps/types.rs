@@ -310,6 +310,10 @@ pub struct Lap {
     /* ---------- the core's own ---------- */
     /// The next moment (ms), none while off, paused or ended.
     pub next_at: Option<u64>,
+    /// The moments still to come that the user skipped (Bu seferi atla): none of them is the next
+    /// one again, however often that is worked out anew. An older Pitwall skips the field.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skips: Vec<u64>,
     /// Failures in a row; a run its usage limit cut neither counts nor clears them.
     pub streak: u32,
     /// Runs started on schedule so far (for `ends.after`).
@@ -437,6 +441,7 @@ impl Default for Lap {
             file: None,
             ends: Ends::default(),
             next_at: None,
+            skips: Vec::new(),
             streak: 0,
             runs_done: 0,
             created_at: 0,

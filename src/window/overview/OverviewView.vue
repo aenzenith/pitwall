@@ -2555,6 +2555,19 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--crash-text);
 }
 
+/* A lap's run whose agent waits on the user, in that agent's colour. */
+.overview .prow .pt small.waits {
+  color: var(--claude-text);
+}
+
+.overview .prow .pt small.waits.codex {
+  color: var(--ov-ink);
+}
+
+.overview .prow .pt small.waits.antigravity {
+  color: var(--ov-antigravity-text);
+}
+
 .overview .prow .pm {
   font-size: 11.5px;
   color: var(--ov-muted);
@@ -4374,6 +4387,7 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: #8b97a8;
 }
 
+.overview .lb.gt.waits,
 .overview .lb.gy.wait {
   background: rgba(32, 20, 11, 0.82);
   border: 1px solid rgba(240, 136, 62, 0.55);
@@ -4381,12 +4395,14 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   box-shadow: 0 0 18px rgba(240, 136, 62, 0.3);
 }
 
+.overview .lb.gt.waits.codex,
 .overview .lb.gy.wait.codex {
   background: rgba(24, 26, 30, 0.85);
   border-color: rgba(199, 204, 211, 0.5);
   color: var(--ov-ink);
   box-shadow: 0 0 18px rgba(199, 204, 211, 0.22);
 }
+.overview .lb.gt.waits.antigravity,
 .overview .lb.gy.wait.antigravity {
   background: color-mix(in srgb, var(--ov-antigravity) 12%, rgba(16, 20, 28, 0.86));
   border-color: color-mix(in srgb, var(--ov-antigravity) 55%, transparent);
@@ -4775,6 +4791,7 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   background: rgba(238, 244, 252, 0.92);
 }
 
+:root[data-theme="light"] .overview .lb.gt.waits,
 :root[data-theme="light"] .overview .lb.gy.wait {
   background: rgba(255, 248, 242, 0.92);
   border-color: rgba(240, 136, 62, 0.75);
@@ -4782,12 +4799,14 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   box-shadow: 0 0 18px rgba(240, 136, 62, 0.45);
 }
 
+:root[data-theme="light"] .overview .lb.gt.waits.codex,
 :root[data-theme="light"] .overview .lb.gy.wait.codex {
   background: rgba(255, 255, 255, 0.92);
   border-color: rgba(199, 204, 211, 0.9);
   color: var(--text);
   box-shadow: 0 0 18px rgba(220, 224, 232, 0.4);
 }
+:root[data-theme="light"] .overview .lb.gt.waits.antigravity,
 :root[data-theme="light"] .overview .lb.gy.wait.antigravity {
   background: rgba(255, 255, 255, 0.92);
   border-color: color-mix(in srgb, var(--ov-antigravity) 60%, transparent);

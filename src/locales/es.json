@@ -3900,6 +3900,7 @@
   "laps.when.error.never": "Con este horario nunca se ejecuta",
   "laps.when.error.refill": "«Al rellenarse» es solo para tareas con agente",
   "laps.when.error.brakes": "Elige cada cuánto puede el evento iniciar la tarea",
+  "laps.when.error.midnight": "El intervalo vuelve a contar cada medianoche, y aquí la última ejecución del día queda a menos de 15 minutos de la primera del día siguiente. Elige otro intervalo o indica un horario",
   "laps.nav": "Vueltas",
   "laps.title": "Vueltas",
   "laps.subtitle": "Tareas programadas",
@@ -4008,6 +4009,8 @@
     "other": "{count} tareas en marcha"
   },
   "laps.runs.unread": "Sin leer",
+  "laps.runs.all": "Ver todas",
+  "laps.runs.fewer": "Ver menos",
   "core.laps.prompt.script": "La salida del script que se ejecutó antes que tú (código de salida {code}):",
   "core.laps.prompt.noOutput": "(El script no imprimió nada.)",
   "core.laps.prompt.previous": "Lo que informaste en la ejecución anterior de esta tarea:",

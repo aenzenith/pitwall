@@ -14,7 +14,7 @@ import { filesShown, toggleFiles } from "../../lib/explorer";
 import { HOST_NAMES, clock, codeOf, delta, failedStep, giveLabel, giveRun, giveRunMenu, hostSettings, isHidden, isRed, reviewLine, runCall, runEnd, runGiving, runRefusal, runSub, runTitle, span } from "../../lib/checkpoint";
 import { ago, editorName, gitLine, heldLine } from "../../lib/format";
 import { t } from "../../lib/i18n";
-import { resultLabel } from "../../lib/laps";
+import { laneRunText, lapAgent, resultLabel, runWaits } from "../../lib/laps";
 import { fuels, isWait, lapList, lapOn, tower, tray, trayAgent, unreadRun, waiting, type Lane, type LaneAgent } from "../../lib/overview";
 import { cockpitGive } from "../../lib/night/cockpit";
 import { isMac, isWindows, keys } from "../../lib/platform";
@@ -271,7 +271,7 @@ const laps = computed(() =>
         <div class="pl"><span>{{ t("laps.nav") }}</span><i data-h="rule" data-fade="right" aria-hidden="true"></i></div>
         <div v-for="{ lap, unread } in laps" :key="lap.id" class="prow">
           <Icon name="laps" :size="12" />
-          <span class="pt"><b>{{ lap.name }}</b><small>{{ lap.running ? t("overview.road.lapRunning") : unread ? resultLabel(unread.result) : moment(lap.nextAt ?? 0, now) }}</small></span>
+          <span class="pt"><b>{{ lap.name }}</b><small :class="lap.running && runWaits(lap.running) ? ['waits', lapAgent(lap)] : undefined">{{ lap.running ? laneRunText(lap.running, lap) : unread ? resultLabel(unread.result) : moment(lap.nextAt ?? 0, now) }}</small></span>
           <button v-if="unread" type="button" data-h="btn" class="mb" @click="lapOpen(lap.id)">{{ t("laps.result.tabResult") }}</button>
           <button v-else type="button" data-h="btn" class="mb" @click="fly(`lap:${lap.id}`)">{{ t("overview.lane.show") }}</button>
         </div>

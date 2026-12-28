@@ -467,7 +467,9 @@ days: {"t":<time>,"path":"<project>","kind":"claude","state":"working","session"
 
 ## config/laps.json read and written again, where it differs
 /laps/0/nextAt = null
+/laps/0/skips = [<time>]
 /laps/1/nextAt = null
+/laps/1/skips = [<time>]
 
 ## the board read again, where it differs
 

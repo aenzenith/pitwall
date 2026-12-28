@@ -3682,6 +3682,7 @@
   "laps.when.error.never": "このスケジュールでは一度も実行されません",
   "laps.when.error.refill": "「燃料回復時」はエージェントを使うタスク専用です",
   "laps.when.error.brakes": "イベントでタスクを開始できる頻度を選んでください",
+  "laps.when.error.midnight": "間隔は毎日 0 時から数え直されるため、この設定では 1 日の最後の実行と翌日の最初の実行の間が 15 分未満になります。別の間隔を選ぶか、時間帯を指定してください",
   "laps.nav": "ラップ",
   "laps.title": "ラップ",
   "laps.subtitle": "定期タスク",
@@ -3776,6 +3777,8 @@
     "other": "実行中のタスク {count} 件"
   },
   "laps.runs.unread": "未読",
+  "laps.runs.all": "すべて表示",
+  "laps.runs.fewer": "表示を減らす",
   "core.laps.prompt.script": "あなたの前に実行されたスクリプトの出力（終了コード {code}）:",
   "core.laps.prompt.noOutput": "（スクリプトは何も出力しませんでした。）",
   "core.laps.prompt.previous": "このタスクの前回の実行であなたが報告した内容:",

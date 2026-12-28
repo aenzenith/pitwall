@@ -3791,6 +3791,7 @@
   "laps.when.error.never": "Bu zamanlamayla iş hiç çalışmaz",
   "laps.when.error.refill": "Dolunca yalnız ajanlı işte seçilir",
   "laps.when.error.brakes": "Olayın işi ne sıklıkta başlatabileceğini seç",
+  "laps.when.error.midnight": "Aralık her gece yarısı baştan sayılır; burada günün son koşusu ile ertesi günün ilk koşusu arasında 15 dakikadan az kalıyor. Başka bir aralık seç ya da saat aralığı ver",
   "laps.nav": "Turlar",
   "laps.title": "Turlar",
   "laps.subtitle": "Zamanlanmış işler",
@@ -3893,6 +3894,8 @@
     "other": "{count} iş koşuyor"
   },
   "laps.runs.unread": "Okunmadı",
+  "laps.runs.all": "Tümünü göster",
+  "laps.runs.fewer": "Daha azını göster",
   "core.laps.prompt.script": "Senden önce çalışan betiğin çıktısı (çıkış kodu {code}):",
   "core.laps.prompt.noOutput": "(Betik hiçbir şey yazmadı.)",
   "core.laps.prompt.previous": "Bu işin bir önceki koşusunda bildirdiğin sonuç:",

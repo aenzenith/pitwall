@@ -3821,6 +3821,7 @@
   "laps.when.error.never": "This schedule never runs",
   "laps.when.error.refill": "Refill is for jobs with an agent",
   "laps.when.error.brakes": "Pick how often the event may start the job",
+  "laps.when.error.midnight": "The interval starts over every midnight, and here the day's last run falls less than 15 minutes before the next day's first. Pick another interval or set hours for it",
   "laps.nav": "Laps",
   "laps.title": "Laps",
   "laps.subtitle": "Scheduled Tasks",
@@ -3923,6 +3924,8 @@
     "other": "{count} jobs running"
   },
   "laps.runs.unread": "Unread",
+  "laps.runs.all": "Show all",
+  "laps.runs.fewer": "Show fewer",
   "core.laps.prompt.script": "The output of the script that ran before you (exit code {code}):",
   "core.laps.prompt.noOutput": "(The script printed nothing.)",
   "core.laps.prompt.previous": "What you reported at this job's previous run:",

@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
 import Icon from "../../components/Icon.vue";
+import Collapse from "../../components/Collapse.vue";
 import Rich from "../../components/Rich.vue";
 import Spinner from "../../components/Spinner.vue";
 import { agentName } from "../../lib/agents";
@@ -10,6 +11,7 @@ import { agentKey, homePath } from "../../lib/format";
 import { language, t } from "../../lib/i18n";
 import {
   countdown,
+  dayOffTag,
   hasAgent,
   KIND_LABELS,
   lapAgent,
@@ -26,6 +28,7 @@ import {
   type LapRun,
   type LapView,
 } from "../../lib/laps";
+import { dayName } from "../../lib/day";
 import { useNativeMenu } from "../../lib/nativeMenu";
 import { isMac } from "../../lib/platform";
 import { partOf } from "../../lib/agentParts";
@@ -121,11 +124,12 @@ const heldScript = computed(() => {
     .join("\n");
 });
 
-/** When it runs; an event with the project it is waited for in. */
+/** When it runs, with its days off; an event with the project it is waited for in. */
 const whenLine = computed(() => {
   const when = props.lap.when;
   const text = whenText(when, agent.value);
-  if (when.kind !== "event" || when.event === "meeting") return text;
+  if (when.kind !== "event") return [text, dayOffTag(props.lap, dayName(props.now))].filter(Boolean).join(" · ");
+  if (when.event === "meeting") return text;
   const from = when.project ? (snapshot.value?.projects.find((p) => p.path === when.project)?.name ?? t("laps.event.goneProject")) : t("laps.event.anyProject");
   return `${text} · ${from}`;
 });
@@ -137,7 +141,7 @@ const facts = computed<Fact[]>(() => {
   const list: Fact[] = [
     { label: t("laps.fact.kind"), text: t(KIND_LABELS[lap.kind]) },
     { label: t("laps.fact.where"), text: place.value },
-    { label: t("laps.fact.when"), text: whenLine.value, wrap: onEvent(lap) },
+    { label: t("laps.fact.when"), text: whenLine.value, wrap: true },
   ];
   if (lap.when.kind === "event") {
     const { gapMin, perDay } = lap.when;
@@ -150,14 +154,14 @@ const facts = computed<Fact[]>(() => {
   if (lap.kind === "scriptAgent" && lap.gate.script === "onOutput") gates.push(t("laps.gate.sum.onOutput"));
   if (lap.gate.git) gates.push(t("laps.gate.sum.git"));
   if (lap.gate.sameSilent) gates.push(t("laps.gate.sum.same"));
-  if (gates.length) list.push({ label: t("laps.fact.gate"), text: gates.join(" · "), script: true });
+  if (gates.length) list.push({ label: t("laps.fact.gate"), text: gates.join(" · "), script: true, wrap: true });
   const time: string[] = [];
   if (lap.timeoutMin !== null) time.push(t("laps.time.sum.timeout", { minutes: lap.timeoutMin }));
   if (lap.awake) time.push(t(isMac ? "laps.time.sum.awake" : "laps.time.sum.awake.other"));
-  if (time.length) list.push({ label: t("laps.fact.time"), text: time.join(" · ") });
+  if (time.length) list.push({ label: t("laps.fact.time"), text: time.join(" · "), wrap: true });
   if (withAgent.value && lap.fuel) {
     const key = lap.fuel.then === "wait" ? "laps.fuel.sum.wait" : "laps.fuel.sum.skip";
-    list.push({ label: t("laps.fact.fuel"), text: t(agentKey(key, agent.value), { share: shareText(lap.fuel.over) }) });
+    list.push({ label: t("laps.fact.fuel"), text: t(agentKey(key, agent.value), { share: shareText(lap.fuel.over) }), wrap: true });
   }
   return list;
 });
@@ -211,6 +215,11 @@ const rows = computed<RunRow[]>(() =>
   }),
 );
 
+/** The rest stands behind "Tümünü göster", shut again with another job. */
+const FIRST = 5;
+const allRuns = ref(false);
+const runParts = computed(() => [rows.value.slice(0, FIRST), rows.value.slice(FIRST)]);
+
 /* ---------- the buttons ---------- */
 
 const busy = ref<"run" | "stop" | null>(null);
@@ -222,6 +231,7 @@ watch(
   () => {
     error.value = "";
     busy.value = null;
+    allRuns.value = false;
   },
 );
 
@@ -332,23 +342,31 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
     <div class="runs" data-h="list">
       <span class="section-label part">{{ t("laps.runs.title") }}</span>
       <p v-if="!rows.length" class="hint">{{ t("laps.runs.none") }}</p>
-      <button
-        v-for="row in rows"
-        :key="row.run.id"
-        type="button"
-        class="run"
-        data-h="row"
-        :disabled="row.run.result === null && lap.running?.run !== row.run.id"
-        :aria-label="row.run.unread ? `${row.when} · ${row.text} · ${t('laps.runs.unread')}` : `${row.when} · ${row.text}`"
-        @click="emit('openRun', row.run.id)"
-      >
-        <LapMark :result="row.run.result" />
-        <span class="run-when">{{ row.when }}</span>
-        <span class="run-length">{{ row.length }}</span>
-        <span class="run-text" :title="row.text">{{ row.text }}</span>
-        <span v-if="row.run.unread" class="run-unread" :title="t('laps.runs.unread')" aria-hidden="true"></span>
-        <!-- The run that goes opens on its terminal. -->
-        <span class="run-go"><span class="run-see">{{ t(row.run.result === null ? "laps.runs.terminal" : "laps.runs.see") }}</span><Icon name="chevron" :size="12" /></span>
+      <!-- Another job's list stands as it is; only a press opens or shuts the rest. -->
+      <Collapse v-for="(part, at) in runParts" :key="`${lap.id}:${at}`" :show="at === 0 || allRuns">
+        <div class="run-part">
+          <button
+            v-for="row in part"
+            :key="row.run.id"
+            type="button"
+            class="run"
+            data-h="row"
+            :disabled="row.run.result === null && lap.running?.run !== row.run.id"
+            :aria-label="row.run.unread ? `${row.when} · ${row.text} · ${t('laps.runs.unread')}` : `${row.when} · ${row.text}`"
+            @click="emit('openRun', row.run.id)"
+          >
+            <LapMark :result="row.run.result" />
+            <span class="run-when">{{ row.when }}</span>
+            <span class="run-length">{{ row.length }}</span>
+            <span class="run-text" :title="row.text">{{ row.text }}</span>
+            <span v-if="row.run.unread" class="run-unread" :title="t('laps.runs.unread')" aria-hidden="true"></span>
+            <!-- The run that goes opens on its terminal. -->
+            <span class="run-go"><span class="run-see">{{ t(row.run.result === null ? "laps.runs.terminal" : "laps.runs.see") }}</span><Icon name="chevron" :size="12" /></span>
+          </button>
+        </div>
+      </Collapse>
+      <button v-if="runParts[1].length" type="button" class="control small run-all" data-h="btn" data-ghostbtn :aria-expanded="allRuns" @click="allRuns = !allRuns">
+        <Icon :class="['run-chev', { open: allRuns }]" name="chevron" :size="11" />{{ t(allRuns ? "laps.runs.fewer" : "laps.runs.all") }} <span class="run-count">{{ rows.length }}</span>
       </button>
     </div>
     </div>
@@ -562,9 +580,41 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
   font-size: 11.5px;
 }
 
+/* The rows stand a little out of the column, room their light takes; the box that eases keeps it. */
 .runs {
   display: flex;
   flex-direction: column;
+  margin: 0 -8px;
+}
+
+.runs > .part,
+.runs > .hint {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+.run-part {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px;
+}
+
+.run-all {
+  align-self: flex-start;
+  margin: 6px 0 0 8px;
+}
+
+.run-chev {
+  transition: transform 0.15s;
+}
+
+.run-chev.open {
+  transform: rotate(90deg);
+}
+
+.run-count {
+  font-family: var(--font-mono);
+  color: var(--text-faint);
 }
 
 .run {

@@ -91,6 +91,8 @@ export type Lap = {
    * here, and its start is kept as it came, until an agent is picked for it (which sends the job
    * without this). */
   foreignAgent?: string | null;
+  /** The moments the user skipped (ms), still to come. */
+  skips?: number[];
   nextAt: number | null;
   streak: number;
   runsDone: number;
@@ -515,6 +517,17 @@ export function phaseText(running: LapRunning, lap: Lap): string {
   if (running.phase === "waiting") return t(lap.fuel?.then === "wait" ? "laps.phase.refill" : "laps.phase.waiting");
   if (running.phase === "retry") return t("laps.phase.retry");
   return t("laps.phase.running");
+}
+
+/** A run in progress on its project's lane: `Tur koşuyor`, or what it waits for. */
+export function laneRunText(running: LapRunning, lap: Lap): string {
+  const at = phaseText(running, lap);
+  return at === t("laps.phase.running") ? t("overview.road.lapRunning") : at;
+}
+
+/** Whether a run in progress waits on the user: a permission or a question of its agent's. */
+export function runWaits(running: LapRunning): boolean {
+  return running.permission !== null || !!running.asking;
 }
 
 /** What a run in progress is at, in a word, for the tower's narrow Kalan column; `phaseText`

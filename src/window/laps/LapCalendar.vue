@@ -298,7 +298,8 @@ function dayLabel(cell: Cell): string {
 
 <template>
   <Teleport to="body">
-  <div ref="popover" class="calendar" data-hroot="menu" data-h="pane" data-cut="8 8 8 8" role="dialog" :aria-label="t('laps.cal.title')" :style="place">
+  <!-- Under the dialogs (80): its own "day off" question opens over it. -->
+  <div ref="popover" class="calendar" data-hroot="menu" data-z="70" data-h="pane" data-cut="8 8 8 8" role="dialog" :aria-label="t('laps.cal.title')" :style="place">
     <div class="month">
       <div class="month-head">
         <span class="month-title">{{ title }}</span>

@@ -974,6 +974,52 @@ fn a_copy_never_lets_a_held_script_run_nor_runs_beside_its_job() {
     assert!(copies.iter().all(|id| records(&core, id).is_empty()));
 }
 
+/// "Skip this one" holds whatever has the job's next moment worked out again: a save, a pause, a
+/// day off taken and given back, a Pitwall started anew.
+#[test]
+fn a_skipped_moment_never_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let folder = root.join("work");
+    fs::create_dir_all(&folder).unwrap();
+    let settings = root.join("config").join("settings.json");
+    let core = core_at(root);
+    put(&core, job("l-other", &folder, LapKind::Script));
+    let made = |when| Lap { name: "Lap".into(), when, next_at: None, ..job("", &folder, LapKind::Script) };
+    let often = core.lap_save(made(When::Every { minutes: 720, from: None, to: None, days: Vec::new() })).unwrap();
+    let once = core.lap_save(made(When::Once { at: now_ms() + 3_600_000 })).unwrap();
+    // A job nothing was skipped of is written as before, and a file without the field is read.
+    let text = fs::read_to_string(settings.with_file_name("laps.json")).unwrap();
+    assert!(!text.contains("skips") && Laps::load(&settings, now_ms()).lap(&often.id).is_some());
+
+    core.lap_skip_next(&often.id).unwrap();
+    core.lap_skip_next(&once.id).unwrap();
+    let next = |core: &Core, id: &str| core.laps().lap(id).unwrap().next_at;
+    let skipped = often.next_at.unwrap();
+    let after = next(&core, &often.id).unwrap();
+    assert!(after > skipped);
+    let stands = |core: &Core, what: &str| assert_eq!((next(core, &often.id), next(core, &once.id)), (Some(after), None), "{what}");
+    stands(&core, "skipped");
+    let far = when::date_of(now_ms() + 20 * 86_400_000).0;
+    for id in [&often.id, &once.id] {
+        // As the window sends it: with no word of what was skipped.
+        let kept = core.laps().lap(id).unwrap().clone();
+        core.lap_save(Lap { name: "Renamed".into(), skips: Vec::new(), ..kept }).unwrap();
+        stands(&core, "saved");
+        core.lap_pause(id, true).unwrap();
+        core.lap_pause(id, false).unwrap();
+        stands(&core, "paused and resumed");
+        core.lap_day_off(id, &far, false).unwrap();
+        core.lap_day_on(id, &far).unwrap();
+        stands(&core, "a day off and back");
+    }
+    let core = restarted(core, root, now_ms());
+    stands(&core, "started anew");
+    assert_eq!(second_at(&core, skipped), Vec::<String>::new());
+    assert_eq!(second_at(&core, once.next_at.unwrap()), Vec::<String>::new());
+    assert_eq!(second_at(&core, after), std::slice::from_ref(&often.id));
+}
+
 #[test]
 fn a_phone_never_runs_a_job_held_for_the_users_look() {
     let tmp = tempfile::tempdir().unwrap();

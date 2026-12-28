@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
 import Icon from "../../components/Icon.vue";
+import KitSelect, { type KitOption } from "../../components/KitSelect.vue";
 import { agentKey, readTime } from "../../lib/format";
 import { clockText } from "../../lib/fuel";
 import { language, t, type Key } from "../../lib/i18n";
@@ -59,6 +60,7 @@ function clock(at: number): string {
 
 function pick(id: Preset): void {
   if (id === preset.value) return;
+  badTimes.value = {};
   const at = timeOf(props.when);
   const days = props.when.kind === "daily" || props.when.kind === "every" ? props.when.days : [];
   let next: LapWhen;
@@ -122,7 +124,21 @@ function toggleDay(day: number): void {
 
 /* ---------- times and figures, as typed ---------- */
 
-const timeError = ref(false);
+/** What was typed that is no time, by its field: it stays in the field with the reason under it, and
+ * the dialog saves nothing meanwhile (`check`). */
+const badTimes = ref<Partial<Record<"at" | "from" | "to", string>>>({});
+const badTime = computed(() => (["at", "from", "to"] as const).find((each) => badTimes.value[each] !== undefined) ?? null);
+const field = ref<HTMLElement | null>(null);
+
+/** Whether every time typed is one; the first that isn't gets the keyboard. */
+function check(): boolean {
+  if (!badTime.value) return true;
+  const input = field.value?.querySelector<HTMLInputElement>(`[data-time="${badTime.value}"]`);
+  input?.focus();
+  input?.select();
+  return false;
+}
+defineExpose({ check });
 
 function setTime(field: "at" | "from" | "to", event: Event): void {
   const input = event.target as HTMLInputElement;
@@ -130,10 +146,10 @@ function setTime(field: "at" | "from" | "to", event: Event): void {
   const value = readTime(input.value);
   // An emptied window's end is no end: the whole day.
   if (value === null && !(field !== "at" && !input.value.trim())) {
-    timeError.value = true;
+    badTimes.value = { ...badTimes.value, [field]: input.value };
     return;
   }
-  timeError.value = false;
+  delete badTimes.value[field];
   if (when.kind === "daily" && field === "at" && value) emit("update:when", { ...when, at: value });
   else if (when.kind === "every" && field !== "at") emit("update:when", { ...when, [field]: value });
   else if (when.kind === "once" && field === "at" && value) {
@@ -160,10 +176,14 @@ function setFigure(event: Event): void {
   emit("update:when", { ...when, minutes: unit.value === "hours" ? n * 60 : n });
 }
 
-function setUnit(event: Event): void {
+const UNITS = computed<KitOption[]>(() => [
+  { value: "minutes", label: t("laps.when.unit.minutes") },
+  { value: "hours", label: t("laps.when.unit.hours") },
+]);
+
+function setUnit(to: string): void {
   const when = props.when;
   if (when.kind !== "every") return;
-  const to = (event.target as HTMLSelectElement).value as "minutes" | "hours";
   emit("update:when", { ...when, minutes: to === "hours" ? Math.max(1, figure.value) * 60 : figure.value });
 }
 
@@ -247,7 +267,7 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
 </script>
 
 <template>
-  <div class="when-field">
+  <div ref="field" class="when-field">
     <div data-h="seg" class="seg small" role="radiogroup" :aria-label="t('laps.fact.when')">
       <button v-for="one in PRESETS" :key="one.id" type="button" role="radio" :aria-checked="preset === one.id" :class="{ on: preset === one.id }" @click="pick(one.id)">
         <Icon v-if="one.id === 'event'" name="zap" :size="11" />{{ t(one.label) }}
@@ -258,24 +278,21 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
 
     <div v-else class="line">
       <template v-if="when.kind === 'daily'">
-        <input data-h="field" class="input num time" maxlength="5" :value="when.at" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
+        <input data-h="field" class="input num time" maxlength="5" :value="badTimes.at ?? when.at" :aria-label="t('laps.when.time')" data-time="at" :aria-invalid="badTimes.at !== undefined" @change="setTime('at', $event)" />
       </template>
 
       <template v-else-if="when.kind === 'every'">
         <span>{{ t("laps.when.everyLead") }}</span>
         <input data-h="field" class="input num" inputmode="numeric" maxlength="4" :value="figure" :aria-label="t('laps.when.every')" @change="setFigure" />
-        <select data-h="field" class="select small-select" :value="unit" :aria-label="t('laps.when.unit')" @change="setUnit">
-          <option value="minutes">{{ t("laps.when.unit.minutes") }}</option>
-          <option value="hours">{{ t("laps.when.unit.hours") }}</option>
-        </select>
-        <input data-h="field" class="input num time" maxlength="5" :value="when.from ?? ''" placeholder="00:00" :aria-label="t('laps.when.from')" @change="setTime('from', $event)" />
+        <KitSelect :label="t('laps.when.unit')" :value="unit" :options="UNITS" @pick="setUnit" />
+        <input data-h="field" class="input num time" maxlength="5" :value="badTimes.from ?? when.from ?? ''" placeholder="00:00" :aria-label="t('laps.when.from')" data-time="from" :aria-invalid="badTimes.from !== undefined" @change="setTime('from', $event)" />
         <span>–</span>
-        <input data-h="field" class="input num time" maxlength="5" :value="when.to ?? ''" placeholder="23:59" :aria-label="t('laps.when.to')" @change="setTime('to', $event)" />
+        <input data-h="field" class="input num time" maxlength="5" :value="badTimes.to ?? when.to ?? ''" placeholder="23:59" :aria-label="t('laps.when.to')" data-time="to" :aria-invalid="badTimes.to !== undefined" @change="setTime('to', $event)" />
       </template>
 
       <template v-else-if="when.kind === 'once'">
         <input data-h="field" class="input date" type="date" :value="onceDate" :aria-label="t('laps.when.date')" @change="setDate" />
-        <input data-h="field" class="input num time" maxlength="5" :value="clock(when.at)" :aria-label="t('laps.when.time')" @change="setTime('at', $event)" />
+        <input data-h="field" class="input num time" maxlength="5" :value="badTimes.at ?? clock(when.at)" :aria-label="t('laps.when.time')" data-time="at" :aria-invalid="badTimes.at !== undefined" @change="setTime('at', $event)" />
       </template>
 
       <span v-else-if="when.kind === 'refill'" class="hint">{{ t(agentKey("laps.when.refill.hint", agent)) }}</span>
@@ -290,7 +307,7 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
     </div>
 
     <span v-if="when.kind === 'cron'" class="hint">{{ t("laps.when.cron.hint") }}</span>
-    <span v-if="timeError" class="error">{{ t("laps.when.badTime") }}</span>
+    <span v-if="badTime" class="error" role="alert">{{ t("laps.when.badTime") }}</span>
     <span v-else-if="refused" class="error">{{ refused }}</span>
     <span v-else-if="next" class="hint next">{{ next }}</span>
   </div>
@@ -317,11 +334,6 @@ const next = computed(() => (moments.value.length ? t("laps.when.next", { moment
 
 .input.num.time {
   width: 62px;
-}
-
-.small-select {
-  height: 26px;
-  font-size: 12.5px;
 }
 
 .input.date {

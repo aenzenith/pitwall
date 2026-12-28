@@ -80,6 +80,7 @@ fn checked(key: &str) -> String {
         "laps.when.error.past" => "That moment has passed. Give one still to come, on this computer's clock.",
         "laps.when.error.cron" => "That isn't a cron expression Pitwall reads: five fields, minute hour day-of-month month day-of-week.",
         "laps.when.error.often" => "With an agent, a job's runs are at least 15 minutes apart.",
+        "laps.when.error.midnight" => "An interval is counted anew from each day's start, and here a day's last run and the next day's first are less than 15 minutes apart: with an agent, pick another interval or a window of hours.",
         "laps.when.error.never" => "This schedule never runs.",
         "laps.when.error.refill" => "`refill` is for a job with an agent: a script alone has no refill to wait for.",
         "core.laps.error.name" => "A job needs a `name` of one line, 200 characters at most.",

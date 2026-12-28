@@ -3682,6 +3682,7 @@
   "laps.when.error.never": "按这个计划永远不会运行",
   "laps.when.error.refill": "“燃料恢复时”仅适用于带智能体的任务",
   "laps.when.error.brakes": "请选择事件启动任务的频率",
+  "laps.when.error.midnight": "间隔每天从零点重新计算，这样一来当天最后一次运行与次日第一次运行相隔不到 15 分钟。请换一个间隔，或设置运行时段",
   "laps.nav": "圈次",
   "laps.title": "圈次",
   "laps.subtitle": "定时任务",
@@ -3776,6 +3777,8 @@
     "other": "{count} 个任务运行中"
   },
   "laps.runs.unread": "未读",
+  "laps.runs.all": "显示全部",
+  "laps.runs.fewer": "收起",
   "core.laps.prompt.script": "在你之前运行的脚本的输出（退出码 {code}）：",
   "core.laps.prompt.noOutput": "（脚本没有任何输出。）",
   "core.laps.prompt.previous": "你在这个任务上一次运行时汇报的内容：",

@@ -167,8 +167,9 @@ export type RoadLane = {
 };
 
 /** A lap's gate: its next run ahead, or the run under way (where it began), or (`ended`: how it
- * ended) a run that ended whose result wasn't opened yet (where it was due), until it is. */
-export type RoadGate = { key: string; lap: string; lane: number; at: number; name: string; running: boolean; ended?: RunResult; ci?: RoadCi };
+ * ended) a run that ended whose result wasn't opened yet (where it was due), until it is. `says`: what
+ * the run under way is at; `waits`: whose agent waits on the user in it, its colour the gate's. */
+export type RoadGate = { key: string; lap: string; lane: number; at: number; name: string; running: boolean; says?: string; waits?: Agent; ended?: RunResult; ci?: RoadCi };
 /** A branch's CI run on its lane (Kontrol noktası, lib/checkpoint), or a review asked of the user: a gate
  * whose bar is the run's jobs. `at`: a running run's expected end (else when it began), an ended
  * run's end, a review's ask. Each job's `from` and `len` (the road's minutes): a running one's
@@ -176,7 +177,7 @@ export type RoadGate = { key: string; lap: string; lane: number; at: number; nam
  * its words. */
 export type RoadCi = { state: "running" | "waiting" | "failed" | "ok" | "ask" | "nostart"; steps: Array<{ s: string; from?: number; len?: number }>; head: string; sub: string };
 /** A lap of no lane: a gantry over the whole road. `next`: its coming run, at its moment; `run`, a
- * run under way, and `wait`, one that waits on a permission (`tool`), stand at now (`at`: when it
+ * run under way, and `wait`, one that waits on a permission (`tool`) or a question (`asks`), stand at now (`at`: when it
  * began); `fail`: its last run failed (`at`: when it was due), a small red gantry just behind now;
  * `done`: a run that ended (`ended`: how) whose result wasn't opened yet, a small one there too.
  * `failed`: its last run that ended failed (a red notch at the left end of its gantry). `where`: its
@@ -190,6 +191,7 @@ export type RoadGantry = {
   where: string;
   agent: Agent;
   tool: string | null;
+  asks?: boolean;
   failed: boolean;
   ended?: RunResult;
 };
@@ -910,7 +912,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     // A run that ended, its result not opened yet: steady, red when it failed. A CI run's: red when
     // it failed or couldn't start, green when it passed, yellow for a review asked, cool white while
     // it runs.
-    const c = ci ? (ci.state === "failed" || ci.state === "nostart" ? pal.crash : ci.state === "ok" ? pal.run : ci.state === "ask" ? pal.warn : pal.meet) : gate.ended === "failed" ? pal.crash : pal.lap;
+    const c = ci ? (ci.state === "failed" || ci.state === "nostart" ? pal.crash : ci.state === "ok" ? pal.run : ci.state === "ask" ? pal.warn : pal.meet) : gate.ended === "failed" ? pal.crash : gate.waits ? colourOf(pal, gate.waits) : pal.lap;
     const a0 = (ci ? (ci.state === "ok" || ci.state === "nostart" ? 0.3 : 0.5) : gate.running ? 0.42 : gate.ended ? 0.34 : 0.24) * hg;
     const xl = gx0 + 0.12 * u;
     const xr = gx1 - 0.12 * u;
@@ -950,7 +952,7 @@ export function paint(scene: Scene, road: Road, look: Look, pal: Palette, pool: 
     if (gate.running) {
       const ax = cx - 0.5 * u;
       trail(scene, ax, 0, zz, c, 0.4, 0.05);
-      scene.put(ax, 0.12, HEAD, 0.28, pal.core.lap, 1);
+      scene.put(ax, 0.12, HEAD, 0.28, gate.waits ? pal.core[gate.waits] : pal.core.lap, 1);
       scene.put(ax, 0.12, HEAD, 1.5, c, 0.18);
     } else if (gate.ended) {
       // Its lamp on the bar, lit until its result is opened.
@@ -1416,9 +1418,9 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
       rest: (laneSpan(road, gate.lane, true)[0] + laneSpan(road, gate.lane, true)[1]) / 2,
       y: 1.2,
       z: zOf(look, gate.at),
-      cls: `gt${gate.running ? " run" : ""}${look.hotGate === `lap:${gate.lap}` ? " hot" : ""}`,
+      cls: `gt${gate.running ? " run" : ""}${gate.waits ? ` waits ${gate.waits}` : ""}${look.hotGate === `lap:${gate.lap}` ? " hot" : ""}`,
       act: `fly:lap:${gate.lap}`,
-      html: gate.running ? `<b>${esc(t("overview.road.lapRunning"))}</b>${esc(gate.name)}` : `<span class="tm">${clock(gate.at)}</span>${esc(gate.name)}`,
+      html: gate.running ? `<b>${esc(gate.says ?? t("overview.road.lapRunning"))}</b>${esc(gate.name)}` : `<span class="tm">${clock(gate.at)}</span>${esc(gate.name)}`,
     });
   }
   // A gantry's words at its left end: a coming one's sit on its bar; those at now end it, off the
@@ -1434,7 +1436,7 @@ export function labelItems(road: Road, look: Look, words: Words, aside = false):
     }
     const state =
       g.kind === "wait"
-        ? `<b>${esc(t("overview.road.permission"))}</b>${g.tool ? `<span class="tool">${esc(g.tool)}</span>` : ""}<span class="tm">${length(g.at)}</span>${where}`
+        ? `<b>${esc(t(g.asks ? "overview.road.asking" : "overview.road.permission"))}</b>${g.tool ? `<span class="tool">${esc(g.tool)}</span>` : ""}<span class="tm">${length(g.at)}</span>${where}`
         : g.kind === "fail" || g.kind === "done"
           ? `<b>${esc(g.kind === "done" && g.ended ? resultLabel(g.ended) : t("laps.result.failed"))}</b><span class="tm">${clock(g.at)}</span>${more > 0 ? `<span class="fd">${esc(t("overview.road.more", { count: more }))}</span>` : ""}`
           : `${notch}<span class="tm">${length(g.at)}</span>${where}`;

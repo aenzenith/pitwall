@@ -509,7 +509,7 @@ fn unique(paths: Vec<String>) -> Vec<String> {
 /// account it runs with, its days off, its next moment and its counts). An import's comes in
 /// paused by the user, whatever the file says, so nothing a file brings starts by itself.
 fn for_backup(lap: Lap) -> Lap {
-    Lap { account: None, days_off: Vec::new(), weekdays_off: Vec::new(), next_at: None, streak: 0, runs_done: 0, ..lap }
+    Lap { account: None, days_off: Vec::new(), weekdays_off: Vec::new(), next_at: None, skips: Vec::new(), streak: 0, runs_done: 0, ..lap }
 }
 
 /// `lap` with its folder and its file under `home` as `home` is written: a folder job's folder

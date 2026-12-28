@@ -3821,6 +3821,7 @@
   "laps.when.error.never": "Mit diesem Zeitplan läuft die Aufgabe nie",
   "laps.when.error.refill": "„Bei vollem Tank“ gibt es nur für Aufgaben mit Agent",
   "laps.when.error.brakes": "Wähle, wie oft das Ereignis die Aufgabe starten darf",
+  "laps.when.error.midnight": "Das Intervall beginnt jede Nacht um Mitternacht neu, und hier liegen zwischen dem letzten Lauf des Tages und dem ersten des nächsten weniger als 15 Minuten. Wähle ein anderes Intervall oder gib ein Zeitfenster an",
   "laps.nav": "Runden",
   "laps.title": "Runden",
   "laps.subtitle": "Geplante Aufgaben",
@@ -3923,6 +3924,8 @@
     "other": "{count} Aufgaben laufen"
   },
   "laps.runs.unread": "Ungelesen",
+  "laps.runs.all": "Alle anzeigen",
+  "laps.runs.fewer": "Weniger anzeigen",
   "core.laps.prompt.script": "Die Ausgabe des Skripts, das vor dir lief (Exit-Code {code}):",
   "core.laps.prompt.noOutput": "(Das Skript hat nichts ausgegeben.)",
   "core.laps.prompt.previous": "Was du beim vorigen Lauf dieser Aufgabe berichtet hast:",

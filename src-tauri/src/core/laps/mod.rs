@@ -261,17 +261,32 @@ impl Laps {
         if !lap.on || lap.paused.is_some() || lap.foreign_agent.is_some() || lap.ends.after.is_some_and(|after| lap.runs_done >= after) {
             return None;
         }
-        let next = match lap.when {
+        let next = self.next_unskipped(lap, after)?;
+        (!lap.ends.at.is_some_and(|end| next > end)).then_some(next)
+    }
+
+    /// The first moment of `lap` after `after` that the user didn't skip.
+    fn next_unskipped(&self, lap: &Lap, after: u64) -> Option<u64> {
+        match lap.when {
             // A refill a run of the schedule already took is that refill still, however the
             // reading moved it: only one more than an hour past that run's moment is the next. One
             // on a day off is no moment.
             When::Refill => {
                 let taken = self.runs.get(&lap.id).into_iter().flatten().filter(|run| !run.by_hand).map(|run| run.due + SAME_REFILL_MS).max().unwrap_or(0);
-                self.fuel_of(lap)?.refills.iter().copied().filter(|&at| at > after.max(taken) && !lap.days_off.contains(&when::date_of(at).0)).min()
+                self.fuel_of(lap)?.refills.iter().copied().filter(|&at| at > after.max(taken) && !skipped_by_user(lap, at) && !lap.days_off.contains(&when::date_of(at).0)).min()
             }
-            _ => when::next_after(&lap.when, after, &lap.days_off),
-        }?;
-        (!lap.ends.at.is_some_and(|end| next > end)).then_some(next)
+            // Each turn passes one skipped moment, of a list as short as the user's clicks.
+            _ => {
+                let mut from = after;
+                loop {
+                    let next = when::next_after(&lap.when, from, &lap.days_off)?;
+                    if !skipped_by_user(lap, next) {
+                        return Some(next);
+                    }
+                    from = next;
+                }
+            }
+        }
     }
 
     /// The reading of the account `lap`'s agent runs with: its own (the main one for one no longer
@@ -383,9 +398,17 @@ pub(crate) struct RadioSave<'a> {
     pub from: Option<&'a Lap>,
 }
 
-/// `lap` without what its runs change: its next moment, its failures in a row, its runs done.
+/// The user skipped `lap`'s moment `at` (Bu seferi atla). A refill is that refill still however the
+/// reading moved it (`SAME_REFILL_MS`).
+fn skipped_by_user(lap: &Lap, at: u64) -> bool {
+    let near = if lap.when == When::Refill { SAME_REFILL_MS } else { 0 };
+    lap.skips.iter().any(|skip| skip.abs_diff(at) <= near)
+}
+
+/// `lap` without what its runs change: its next moment, its failures in a row, its runs done; nor
+/// the moments skipped, which a save keeps as they are.
 fn unrun(lap: &Lap) -> Lap {
-    Lap { next_at: None, streak: 0, runs_done: 0, ..lap.clone() }
+    Lap { next_at: None, skips: Vec::new(), streak: 0, runs_done: 0, ..lap.clone() }
 }
 
 /// `lap` as the user sets it in the dialog: without what the switch, the pauses, the calendar's
@@ -859,6 +882,7 @@ impl Core {
                     lap.paused = stored.paused;
                     lap.streak = stored.streak;
                     lap.runs_done = stored.runs_done;
+                    lap.skips = stored.skips.clone();
                     lap.created_at = stored.created_at;
                 }
                 None => {
@@ -868,6 +892,7 @@ impl Core {
                     lap.paused = None;
                     lap.streak = 0;
                     lap.runs_done = 0;
+                    lap.skips = Vec::new();
                     lap.created_at = now;
                 }
             }
@@ -1019,6 +1044,7 @@ impl Core {
             copy.runs_done = 0;
             copy.created_at = now;
             copy.next_at = None;
+            copy.skips = Vec::new();
             let before = laps.laps.clone();
             laps.laps.insert(index + 1, copy.clone());
             if !laps.save() {
@@ -1214,10 +1240,15 @@ impl Core {
             let Some(at) = lap.next_at else {
                 return Err(t!("core.laps.error.noRun"));
             };
-            let next = laps.next_moment(&lap, at.max(now));
-            laps.lap_mut(id).ok_or_else(not_found)?.next_at = next;
+            // Kept with the job: a save, a pause, a day off or a new start works its next moment out
+            // again, and this one must not come back.
+            let mut skipping = lap.clone();
+            skipping.skips.retain(|&skip| skip > now);
+            skipping.skips.push(at);
+            skipping.next_at = laps.next_moment(&skipping, at.max(now));
+            *laps.lap_mut(id).ok_or_else(not_found)? = skipping;
             if !laps.save() {
-                laps.lap_mut(id).ok_or_else(not_found)?.next_at = Some(at);
+                *laps.lap_mut(id).ok_or_else(not_found)? = lap;
                 return Err(t!("core.laps.error.unsaved"));
             }
             laps.skipped(id, at, Reason::UserSkip, now);
@@ -1324,15 +1355,7 @@ impl Core {
             .iter()
             .filter_map(|lap| {
                 // Today's still to come; another day's all (none of a day past).
-                let moments: Vec<u64> = if lap.on && lap.paused.is_none() {
-                    match lap.when {
-                        When::Refill => laps.fuel_of(lap).map(|fuel| fuel.refills.iter().copied().filter(|&at| when::date_of(at).0 == date).collect()).unwrap_or_default(),
-                        _ => when::on_day(&lap.when, date),
-                    }
-                } else {
-                    Vec::new()
-                };
-                let moments: Vec<u64> = moments.into_iter().filter(|&at| at > now).collect();
+                let moments = laps.moments_on(lap, date, now);
                 let off = if lap.days_off.iter().any(|off| off == date) {
                     Some("day")
                 } else if lap.weekdays_off.contains(&weekday) {
@@ -1739,7 +1762,7 @@ impl Core {
         self.laps()
             .laps
             .iter()
-            .map(|lap| Lap { account: None, days_off: Vec::new(), weekdays_off: Vec::new(), next_at: None, streak: 0, runs_done: 0, ..lap.clone() })
+            .map(|lap| Lap { account: None, days_off: Vec::new(), weekdays_off: Vec::new(), next_at: None, skips: Vec::new(), streak: 0, runs_done: 0, ..lap.clone() })
             .collect()
     }
 
@@ -1764,6 +1787,7 @@ impl Core {
                 }
                 lap.paused = Some(PausedBy::User);
                 lap.next_at = None;
+                lap.skips = Vec::new();
                 if lap.created_at == 0 {
                     lap.created_at = now;
                 }

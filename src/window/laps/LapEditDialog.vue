@@ -227,6 +227,7 @@ const eventLines = computed(() => {
 /* ---------- saving ---------- */
 
 const busy = ref<"save" | "try" | null>(null);
+const whenField = ref<InstanceType<typeof WhenField> | null>(null);
 const error = ref("");
 const deleting = ref(false);
 
@@ -263,6 +264,8 @@ async function save(run: boolean): Promise<void> {
     error.value = t("laps.edit.needEvent");
     return;
   }
+  // A time that is none keeps the one before it: said beside its field, never saved as the old one.
+  if (whenField.value && !whenField.value.check()) return;
   busy.value = run ? "try" : "save";
   error.value = "";
   try {
@@ -381,7 +384,7 @@ const title = computed(() => (props.lap ? t("laps.edit.title") : t("laps.edit.ne
 
         <div class="field">
           <span class="label">{{ t("laps.fact.when") }}</span>
-          <WhenField v-model:when="draft.when" v-model:weekdays-off="draft.weekdaysOff" :kind="draft.kind" :agent="agent" :account="draft.account" />
+          <WhenField ref="whenField" v-model:when="draft.when" v-model:weekdays-off="draft.weekdaysOff" :kind="draft.kind" :agent="agent" :account="draft.account" />
         </div>
       </div>
 

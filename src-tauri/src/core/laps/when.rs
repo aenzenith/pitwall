@@ -30,6 +30,7 @@ const WINDOW: &str = "laps.when.error.window";
 const DAYS: &str = "laps.when.error.days";
 const PAST: &str = "laps.when.error.past";
 const OFTEN: &str = "laps.when.error.often";
+const MIDNIGHT: &str = "laps.when.error.midnight";
 const NEVER: &str = "laps.when.error.never";
 const REFILL: &str = "laps.when.error.refill";
 const BRAKES: &str = "laps.when.error.brakes";
@@ -272,7 +273,9 @@ fn refused_in<Z: TimeZone>(zone: &Z, when: &When, kind: LapKind, now: u64) -> Op
         return Some(NEVER);
     }
     if kind.has_agent() && plan.shortest_gap(zone, now) < floor {
-        return Some(OFTEN);
+        // An interval is long enough by now: only a day's last run and the next day's first stand
+        // too close, since it is counted anew each day.
+        return Some(if matches!(when, When::Every { .. }) { MIDNIGHT } else { OFTEN });
     }
     None
 }
@@ -605,11 +608,11 @@ mod tests {
             ("a window backwards", every(60, Some("21:00"), Some("09:00"), &[]), Agent, Some(WINDOW)),
             ("a window of one moment", every(60, Some("09:00"), Some("09:00"), &[]), Agent, None),
             ("a window's bad time", every(60, Some("9:00"), None, &[]), Agent, Some(TIME)),
-            ("every 17 min: 12 min over midnight", every(17, None, None, &[]), Agent, Some(OFTEN)),
+            ("every 17 min: 12 min over midnight", every(17, None, None, &[]), Agent, Some(MIDNIGHT)),
             ("every 17 min, a script", every(17, None, None, &[]), Script, None),
             ("every 17 min, no two days in a row", every(17, None, None, &[1, 3, 5]), Agent, None),
-            ("every 17 min, Sunday then Monday", every(17, None, None, &[7, 1]), Agent, Some(OFTEN)),
-            ("every 1439 min: a minute over midnight", every(1439, None, None, &[]), Agent, Some(OFTEN)),
+            ("every 17 min, Sunday then Monday", every(17, None, None, &[7, 1]), Agent, Some(MIDNIGHT)),
+            ("every 1439 min: a minute over midnight", every(1439, None, None, &[]), Agent, Some(MIDNIGHT)),
             ("once ahead", once(now + 60_000), Agent, None),
             ("once now", once(now), Agent, Some(PAST)),
             ("once past", once(now - 60_000), Script, Some(PAST)),
