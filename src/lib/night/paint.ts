@@ -174,7 +174,7 @@ export type RoadGate = { key: string; lap: string; lane: number; at: number; nam
  * run's end, a review's ask. Each job's `from` and `len` (the road's minutes): a running one's
  * start and its length in the last green run, for how far its light has come. `head` and `sub`:
  * its words. */
-export type RoadCi = { state: "running" | "failed" | "ok" | "ask" | "nostart"; steps: Array<{ s: string; from?: number; len?: number }>; head: string; sub: string };
+export type RoadCi = { state: "running" | "waiting" | "failed" | "ok" | "ask" | "nostart"; steps: Array<{ s: string; from?: number; len?: number }>; head: string; sub: string };
 /** A lap of no lane: a gantry over the whole road. `next`: its coming run, at its moment; `run`, a
  * run under way, and `wait`, one that waits on a permission (`tool`), stand at now (`at`: when it
  * began); `fail`: its last run failed (`at`: when it was due), a small red gantry just behind now;
@@ -255,7 +255,7 @@ const ENDED_BACK = 30;
 
 /** How far behind now (minutes) a CI gate waits at most: a red run's and one that couldn't start
  * stay there until a new run; a green one, until `CI_GREEN` after its end. */
-const CI_BACK: Record<RoadCi["state"], number> = { running: 0, failed: 5, nostart: 6, ok: 7, ask: 3 };
+const CI_BACK: Record<RoadCi["state"], number> = { running: 0, waiting: 4, failed: 5, nostart: 6, ok: 7, ask: 3 };
 /** How long (minutes) a green run's gate stays on the road. */
 const CI_GREEN = 20;
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The checkpoint (Kontrol noktası): every listed project's pull request, the reviews asked of the
-// user and each branch's newest CI run, read from Bitbucket and GitHub (core/hosts.rs), in four
-// groups (reviews asked, red, running, green), each newest first, each run's jobs as sectors. The
+// user and each branch's newest CI run, read from Bitbucket and GitHub (core/hosts.rs), in groups
+// (reviews asked, red, those that couldn't be read, waiting on a person, running, green, pull
+// requests without a run), each newest first, each run's jobs as sectors. The
 // row picked opens on the right whole, its red step's log with it (detail/CodeBlock). The green runs
 // of the last day stand open, the older ones folded under "Older". A red row's right-click hides it
 // until the user shows it again: it waits folded at the foot, under "Hidden".
@@ -10,7 +11,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import Icon from "../components/Icon.vue";
 import SectorBar from "../components/SectorBar.vue";
 import Spinner from "../components/Spinner.vue";
-import { HOST_NAMES, codes, checkpointPick, isHidden, isRed, runSub, runWhen } from "../lib/checkpoint";
+import { HOST_NAMES, codes, checkpointPick, isHidden, isRed, refreshCodes, reviewLine, runSub, runWhen } from "../lib/checkpoint";
 import { ago } from "../lib/format";
 import { t } from "../lib/i18n";
 import { showProjectMenu, type ProjectMenuEntry } from "../lib/projectMenu";
@@ -18,7 +19,7 @@ import { api, now, snapshot } from "../lib/store";
 import type { CodeView, Host, RunStep } from "../lib/types";
 import CodeBlock from "./detail/CodeBlock.vue";
 
-type Tone = "ask" | "bad" | "live" | "ok";
+type Tone = "ask" | "bad" | "unread" | "hold" | "live" | "ok" | "pr";
 /** `at`: when it happened (a run its end, else its start; a review when it was asked), newest first. */
 type Row = { at: number; key: string; path: string; name: string; host: Host; line: string; sub: string; tone: Tone; when: string; steps: RunStep[] | null; stopped?: boolean; hidden?: boolean };
 
@@ -33,8 +34,15 @@ const rows = computed<Row[]>(() => {
       out.push({ at: ask.at, key: `${code.path}#ask${ask.id}`, path: code.path, name, host, line: `#${ask.id} ${ask.title}`, sub: t("checkpoint.ask.line", { who: ask.author }), tone: "ask", when: ago(ask.at, now.value), steps: null });
     }
     const run = code.run;
-    if (!run) continue;
-    const tone: Tone = isRed(run) ? "bad" : run.state === "running" ? "live" : "ok";
+    if (!run) {
+      // No run to show: why it couldn't be read, else its open pull request, which has none.
+      const line = code.pr ? `#${code.pr.id} ${code.pr.title}` : code.branch;
+      const bare = { at: 0, key: `${code.path}#run`, path: code.path, name, host, line, when: "", steps: null };
+      if (code.problem) out.push({ ...bare, sub: t(`checkpoint.problem.${code.problem}`), tone: "unread" });
+      else if (code.pr) out.push({ ...bare, sub: reviewLine(code), tone: "pr" });
+      continue;
+    }
+    const tone: Tone = isRed(run) ? "bad" : run.state === "running" ? "live" : run.state === "waiting" ? "hold" : "ok";
     out.push({
       at: run.ended ?? run.started,
       key: `${code.path}#run`,
@@ -53,17 +61,22 @@ const rows = computed<Row[]>(() => {
   return out;
 });
 
-const GROUPS: { id: Tone; label: "checkpoint.group.ask" | "checkpoint.group.red" | "checkpoint.group.running" | "checkpoint.group.green" }[] = [
+const GROUPS = [
   { id: "ask", label: "checkpoint.group.ask" },
   { id: "bad", label: "checkpoint.group.red" },
+  { id: "unread", label: "checkpoint.group.unread" },
+  { id: "hold", label: "checkpoint.group.waiting" },
   { id: "live", label: "checkpoint.group.running" },
   { id: "ok", label: "checkpoint.group.green" },
-];
+  { id: "pr", label: "checkpoint.group.pr" },
+] as const;
 
 /** Both hosts, or one of them. */
 const seg = ref<"all" | Host>("all");
 const hostsShown = computed(() => new Set(codes.value.map((code: CodeView) => code.host)));
-const hostOk = (row: Row) => seg.value === "all" || row.host === seg.value;
+/** The one picked; with one host left (the other turned off) its buttons are gone, so all of it. */
+const host = computed(() => (hostsShown.value.size > 1 ? seg.value : "all"));
+const hostOk = (row: Row) => host.value === "all" || row.host === host.value;
 /** How long a green run stands open before it folds under "Older". */
 const FRESH_MS = 24 * 60 * 60_000;
 /** The older green runs: folded until the user opens them (the page's memory). */
@@ -75,7 +88,8 @@ const shown = computed(() =>
     return { ...group, all: all.length, rows: all.filter((row) => !old(row)), older: all.filter(old) };
   }),
 );
-const empty = computed(() => !rows.value.length);
+const empty = computed(() => !rows.value.some(hostOk));
+const emptyTitle = computed(() => t(reading.value ? "checkpoint.reading.title" : host.value === "all" ? "checkpoint.empty.title" : `checkpoint.empty.host.${host.value}`));
 /** The first round since the start (or since a host was turned on) isn't over: empty means not yet
  * read, and the page says it is reading rather than that there is nothing. */
 const reading = computed(() => !!snapshot.value?.hosts?.reading);
@@ -115,14 +129,7 @@ const picked = computed(() => {
   return [...listed, ...folded].find((row) => row.key === chosen.value) ?? listed.find((row) => row.tone === "bad") ?? listed[0] ?? folded[0] ?? null;
 });
 
-/** Everything read again as the page opens, at most once a minute. */
-let asked = 0;
-onMounted(() => {
-  if (Date.now() - asked > 60_000) {
-    asked = Date.now();
-    void api.hostsRefresh();
-  }
-});
+onMounted(refreshCodes);
 </script>
 
 <template>
@@ -134,8 +141,8 @@ onMounted(() => {
       </div>
       <span class="grow"></span>
       <div v-if="hostsShown.size > 1" class="seg" data-h="seg" role="group" :aria-label="t('checkpoint.hosts')">
-        <button type="button" data-h="btn" :data-sel="seg === 'all' ? '1' : '0'" :class="{ on: seg === 'all' }" @click="seg = 'all'">{{ t("checkpoint.all") }}</button>
-        <button v-for="host in ['bitbucket', 'github'] as Host[]" :key="host" type="button" data-h="btn" lang="en" :data-sel="seg === host ? '1' : '0'" :class="{ on: seg === host }" @click="seg = host">{{ HOST_NAMES[host] }}</button>
+        <button type="button" data-h="btn" :data-sel="host === 'all' ? '1' : '0'" :class="{ on: host === 'all' }" @click="seg = 'all'">{{ t("checkpoint.all") }}</button>
+        <button v-for="one in ['bitbucket', 'github'] as Host[]" :key="one" type="button" data-h="btn" lang="en" :data-sel="host === one ? '1' : '0'" :class="{ on: host === one }" @click="seg = one">{{ HOST_NAMES[one] }}</button>
       </div>
     </header>
     <div :class="['body', { solo: empty }]">
@@ -143,7 +150,7 @@ onMounted(() => {
         <div v-if="empty" class="empty">
           <Spinner v-if="reading" :size="18" />
           <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7M6 9v12" /></svg>
-          <b>{{ t(reading ? "checkpoint.reading.title" : "checkpoint.empty.title") }}</b>
+          <b>{{ emptyTitle }}</b>
           <span>{{ t(reading ? "checkpoint.reading.body" : "checkpoint.empty.body") }}</span>
         </div>
         <template v-for="group in shown" :key="group.id">
@@ -162,6 +169,9 @@ onMounted(() => {
               <Spinner v-if="row.tone === 'live'" :size="10" />
               <svg v-else-if="row.tone === 'bad'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
               <svg v-else-if="row.tone === 'ask'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+              <Icon v-else-if="row.tone === 'hold'" name="clock" :size="12" />
+              <Icon v-else-if="row.tone === 'pr'" name="pull-request" :size="12" />
+              <svg v-else-if="row.tone === 'unread'" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v9M12 19v.01" /></svg>
               <svg v-else-if="row.stopped" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 12h12" /></svg>
               <svg v-else width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
             </span>
@@ -375,10 +385,14 @@ onMounted(() => {
   color: var(--bad-text);
 }
 .row.live .sg,
+.row.hold .sg,
+.row.pr .sg,
 .row.stopped .sg {
   color: var(--text-muted);
 }
-.row.ask .sg {
+.row.ask .sg,
+.row.unread .sg,
+.row.unread .l2 {
   color: var(--warn-text);
 }
 .tx {

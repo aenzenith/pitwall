@@ -3197,9 +3197,9 @@ pub fn hosts_refresh(state: State<'_, AppState>) {
 
 /// The red step's log tail, read now for the run's details and kept nowhere.
 #[tauri::command]
-pub async fn hosts_log(app: AppHandle, path: String) -> Result<crate::core::RunLog, String> {
+pub async fn hosts_log(app: AppHandle, path: String, seen: crate::core::SeenStep) -> Result<crate::core::RunLog, String> {
     let core = std::sync::Arc::clone(&app.state::<AppState>().core);
-    tauri::async_runtime::spawn_blocking(move || core.hosts_log(&path)).await.map_err(|error| error.to_string())?
+    tauri::async_runtime::spawn_blocking(move || core.hosts_log(&path, &seen)).await.map_err(|error| error.to_string())?
 }
 
 /// A page of the host in the browser: `pr`, `run`, or `ask` with the pull request's `id`.

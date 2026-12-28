@@ -194,6 +194,7 @@ impl Client<'_> {
             ("COMPLETED", "FAILED" | "ERROR") if !ran => RunState::Nostart,
             ("COMPLETED", "FAILED" | "ERROR") => RunState::Failed,
             ("COMPLETED", _) => RunState::Stopped,
+            _ if paused(latest) => RunState::Waiting,
             _ => RunState::Running,
         };
         let number = latest.get("build_number").and_then(Value::as_u64).unwrap_or(0);
@@ -277,6 +278,11 @@ impl Client<'_> {
 
 fn values(list: &Value) -> Vec<&Value> {
     list.get("values").and_then(Value::as_array).map(|values| values.iter().collect()).unwrap_or_default()
+}
+
+/// A pipeline under way stands at a step someone has to start by hand (its state's stage).
+fn paused(pipeline: &Value) -> bool {
+    text_of(pipeline.pointer("/state/stage/name")) == "PAUSED"
 }
 
 /// How long a pipeline ran (ms).

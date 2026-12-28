@@ -2059,7 +2059,8 @@ export type HostSettings = {
 };
 
 export type StepState = "pending" | "running" | "ok" | "failed" | "skipped";
-export type RunState = "running" | "ok" | "failed" | "nostart" | "stopped";
+/** `waiting`: it stands until a person lets it go on (a manual step, an environment's approval). */
+export type RunState = "running" | "waiting" | "ok" | "failed" | "nostart" | "stopped";
 
 /** One job of a run: Bitbucket's step, GitHub's job. Times in ms. */
 export type RunStep = { name: string; state: StepState; started: number | null; took: number | null; expected: number | null; part?: string };
@@ -2088,3 +2089,6 @@ export type HostsView = {
 
 /** A red step's end, read when its details open: its log's last lines and its failed tests. */
 export type RunLog = { lines: string[]; tests: string[] };
+
+/** The red step a log is asked for, as the page shows it: the core answers for no other. */
+export type SeenStep = { number: number; commit: string; started: number; step: string; part?: string };

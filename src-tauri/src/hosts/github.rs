@@ -185,8 +185,8 @@ impl Client<'_> {
             }
         }
         let states: Vec<RunState> = group.iter().map(|run| run_state(run)).collect();
-        let state = [RunState::Failed, RunState::Nostart, RunState::Running, RunState::Stopped].into_iter().find(|state| states.contains(state)).unwrap_or(RunState::Ok);
-        let done = !states.contains(&RunState::Running);
+        let state = [RunState::Failed, RunState::Nostart, RunState::Running, RunState::Waiting, RunState::Stopped].into_iter().find(|state| states.contains(state)).unwrap_or(RunState::Ok);
+        let done = states.iter().all(|state| state.over());
 
         // The last green run of each workflow: the branch's earlier commits'.
         let greens: Vec<&Value> = group
@@ -201,7 +201,7 @@ impl Client<'_> {
         let mut steps: Vec<Step> = Vec::new();
         for run in &group {
             let id = run.get("id").and_then(Value::as_u64).ok_or(Problem::Answer)?;
-            steps.extend(self.jobs(repo, id, attempt(run), run_state(run) != RunState::Running)?);
+            steps.extend(self.jobs(repo, id, attempt(run), run_state(run).over())?);
         }
         if !done {
             let mut old: Vec<Step> = Vec::new();
@@ -325,6 +325,8 @@ fn run_state(run: &Value) -> RunState {
         ("completed", "failure" | "timed_out") => RunState::Failed,
         ("completed", "startup_failure") => RunState::Nostart,
         ("completed", _) => RunState::Stopped,
+        // Its next job waits for an environment's approval.
+        ("waiting", _) => RunState::Waiting,
         _ => RunState::Running,
     }
 }

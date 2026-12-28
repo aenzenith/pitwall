@@ -33,6 +33,7 @@ use std::sync::atomic::Ordering;
 
 use serde::Deserialize;
 
+use super::board::Column;
 use super::signals::{Signal, SignalKind};
 use super::*;
 use crate::hosts::{self, bitbucket, github, Ask, Host, Pr, Problem, Repo, Run, RunState};
@@ -79,6 +80,16 @@ pub(super) struct Hosts {
     /// The projects' Git state was read once (`hosts_git_read`), and a full round began since.
     git_seen: AtomicBool,
     started: AtomicBool,
+    /// The card last written for each project's red run, with the host's ids of that run and its
+    /// red step: a give tried again takes it. Held while one is written, so that two asked for at
+    /// once write one; in memory only.
+    cards: Mutex<HashMap<String, RunCard>>,
+}
+
+struct RunCard {
+    run: String,
+    step: String,
+    card: String,
 }
 
 #[derive(Default)]
@@ -121,6 +132,7 @@ impl Hosts {
             again: AtomicBool::new(false),
             git_seen: AtomicBool::new(false),
             started: AtomicBool::new(false),
+            cards: Mutex::new(HashMap::new()),
         }
     }
 
@@ -215,6 +227,20 @@ pub struct RunLog {
     pub lines: Vec<String>,
     pub tests: Vec<String>,
 }
+
+/// The red step the window shows as it asks for its log.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SeenStep {
+    pub number: u64,
+    pub commit: String,
+    pub started: u64,
+    pub step: String,
+    #[serde(default)]
+    pub part: Option<String>,
+}
+
+/// Said for a run or a step that is no longer the one asked about: the window looks for these words.
+const ANOTHER_RUN: &str = "another run";
 
 fn masked(token: &str) -> String {
     format!("{}••••", token.chars().take(14).collect::<String>())
@@ -438,6 +464,10 @@ impl Core {
 
         // Each project goes to the windows as soon as it is read.
         for target in targets {
+            // Turned off since the round began: nothing more is asked for it.
+            if !hosts_wanted(&self.lock(), target.repo.host, &target.path) {
+                continue;
+            }
             let result = if let Some(at) = waits(target.repo.host) {
                 Err(Problem::Limited(at))
             } else {
@@ -475,7 +505,10 @@ impl Core {
         if !hot {
             {
                 let mut inner = self.lock();
-                inner.code.retain(|path, _| read.contains(path));
+                let gone: Vec<String> = inner.code.iter().filter(|(path, code)| !read.contains(*path) || !hosts_wanted(&inner, code.repo.host, path)).map(|(path, _)| path.clone()).collect();
+                for path in gone {
+                    inner.code.remove(&path);
+                }
                 inner.hosts_read = true;
             }
             self.notify();
@@ -526,6 +559,10 @@ impl Core {
         let mut red: Option<hosts::Run> = None;
         let ended = {
             let mut inner = self.lock();
+            // Turned off while it was read: its answer is dropped, kept and told nowhere.
+            if !hosts_wanted(&inner, target.repo.host, &target.path) {
+                return;
+            }
             let before = inner.code.get(&target.path).cloned();
             let same_branch = before.as_ref().is_some_and(|before| before.view.branch == target.branch && before.repo == target.repo);
             let kept = |read: fn(&CodeRead) -> bool| before.as_ref().filter(|_| same_branch).is_some_and(read);
@@ -557,7 +594,7 @@ impl Core {
                     }
                 }
             }
-            let ended = view.run.as_ref().filter(|run| run.state != RunState::Running).map(|run| run.state);
+            let ended = view.run.as_ref().filter(|run| run.state.over()).map(|run| run.state);
             inner.code.insert(target.path.clone(), CodeRead { view, repo: target.repo.clone(), runs_read, asks_read });
             ended
         };
@@ -826,9 +863,17 @@ impl Core {
         self.lock().code.get(path).cloned().ok_or_else(|| "no run".to_string())
     }
 
-    /// The red step's log tail and failed tests, read now for the details; kept nowhere.
-    pub fn hosts_log(&self, path: &str) -> Result<RunLog, String> {
-        self.hosts_log_of(&self.code_of(path)?)
+    /// The red step's log tail and failed tests, read now for the details; kept nowhere. Only while
+    /// that step is the one the window shows (`seen`): a newer run's log never stands under an older one.
+    pub fn hosts_log(&self, path: &str, seen: &SeenStep) -> Result<RunLog, String> {
+        let read = self.code_of(path)?;
+        let same = read.view.run.as_ref().is_some_and(|run| {
+            (run.number, run.started, run.commit.as_str()) == (seen.number, seen.started, seen.commit.as_str()) && run.failed_step().is_some_and(|step| step.name == seen.step && step.part == seen.part)
+        });
+        if !same {
+            return Err(ANOTHER_RUN.into());
+        }
+        self.hosts_log_of(&read)
     }
 
     /// `hosts_log` of the run as `read` has it.
@@ -897,7 +942,8 @@ impl Core {
 
     /// "Claude'a ver": a card at the top of the project's "Up next" with the run's red step, its
     /// failed tests or its log's last lines, the pull request and the run's page. Given by the
-    /// window as a card is.
+    /// window as a card is. The one written for that very step before is taken again while it is
+    /// still up next and waits for no moment.
     pub fn hosts_card(self: &Arc<Self>, path: &str) -> Result<Card, String> {
         self.hosts_card_of(path, None)
     }
@@ -909,7 +955,11 @@ impl Core {
         let run = read.view.run.clone().ok_or_else(|| "no run".to_string())?;
         let step = run.failed_step().cloned().ok_or_else(|| "no red step".to_string())?;
         if seen.is_some_and(|seen| seen != (run.id.as_str(), step.id.as_str())) {
-            return Err("another run".into());
+            return Err(ANOTHER_RUN.into());
+        }
+        let mut cards = self.hosts.cards.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(card) = self.run_card(&cards, path, &run.id, &step.id).filter(|card| card.column == Column::Queued && card.schedule.is_none()) {
+            return Ok(card);
         }
         let log = self.hosts_log_of(&read).unwrap_or(RunLog { lines: Vec::new(), tests: Vec::new() });
         let repo = &read.repo;
@@ -954,8 +1004,26 @@ impl Core {
         note.push('\n');
         note.push_str(&t!("core.hosts.card.ask"));
         let card = self.board_add(path, &title, &note, &[])?;
+        cards.insert(path.to_string(), RunCard { run: run.id, step: step.id, card: card.id.clone() });
         self.board_move(&card.id, "queued", 0)?;
         Ok(self.board_state().into_iter().find(|kept| kept.id == card.id).unwrap_or(card))
+    }
+}
+
+impl Core {
+    /// The card written for this run and step of the project's, while the board holds it.
+    fn run_card(&self, cards: &HashMap<String, RunCard>, path: &str, run: &str, step: &str) -> Option<Card> {
+        let kept = cards.get(path).filter(|kept| kept.run == run && kept.step == step)?;
+        self.board_state().into_iter().find(|card| card.id == kept.card && card.path == path)
+    }
+
+    /// The card of the project's red run as it stands, while its agent has it.
+    pub(super) fn hosts_card_at_work(&self, path: &str) -> Option<Card> {
+        let read = self.code_of(path).ok()?;
+        let run = read.view.run.as_ref()?;
+        let step = run.failed_step()?;
+        let cards = self.hosts.cards.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.run_card(&cards, path, &run.id, &step.id).filter(|card| card.column == Column::Claude)
     }
 }
 
@@ -981,6 +1049,16 @@ impl HostsSummary {
             Host::Github => self.github,
         }
     }
+}
+
+/// Whether the project at `path` is still to be read: its host there to be read and the project
+/// not turned off for it.
+fn hosts_wanted(inner: &Inner, host: Host, path: &str) -> bool {
+    let own = match host {
+        Host::Bitbucket => &inner.settings.integrations.bitbucket,
+        Host::Github => &inner.settings.integrations.github,
+    };
+    hosts_summary(inner).has(host) && !own.off.iter().any(|off| same_path(off, path))
 }
 
 /// The projects' views the windows get, by the listed order.
@@ -1074,6 +1152,7 @@ mod tests {
         );
         // Nothing is asked of a real host.
         core.hosts.state().bb_api = "http://127.0.0.1:9".into();
+        core.lock().bitbucket_token = true;
         core.lock().settings.integrations.bitbucket.notify = crate::settings::HostNotify { failed: true, green: false, review: true, done: true };
         let repo = Repo { host: Host::Bitbucket, owner: "me".into(), name: "app".into() };
         let take = |path: &str, approvals: Option<u32>, run: (&str, RunState)| {
@@ -1092,5 +1171,17 @@ mod tests {
         // A first read: the run shows with no pull request, whose approvals are no news later.
         assert_eq!(take("/p/new", None, ("1", RunState::Failed)), (None, Some(RunState::Failed), 0));
         assert_eq!(take("/p/new", Some(2), ("1", RunState::Failed)), (Some(2), Some(RunState::Failed), 0));
+        // Held for someone's go-ahead it is told of nowhere, and red before that, its end in green
+        // still is news.
+        core.lock().settings.integrations.bitbucket.notify.green = true;
+        assert_eq!(take("/p/new", Some(2), ("2", RunState::Waiting)), (Some(2), Some(RunState::Waiting), 0));
+        assert_eq!(take("/p/new", Some(2), ("2", RunState::Ok)), (Some(2), Some(RunState::Ok), 1));
+
+        // Turned off while it was being read: its answer neither comes back nor is told of.
+        let target = Target { path: "/p/app".into(), name: "app".into(), repo: repo.clone(), branch: "main".into(), run_only: false };
+        core.lock().code.remove("/p/app");
+        core.lock().settings.integrations.bitbucket.off.push("/p/app".into());
+        core.hosts_take(target, Ok(hosts::Found::default()), false);
+        assert!(!core.lock().code.contains_key("/p/app"));
     }
 }

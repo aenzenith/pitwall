@@ -2,23 +2,25 @@
 // A run's call (Kontrol noktası): its details, floating over the page as the Overview's call does. A
 // run's gate on the road clicked, a run row of a lane's panel or a project's "Ayrıntı" opens it.
 // It holds the pull request, the run's length against the last green one, its jobs as sectors and
-// the red step with its log's last lines, read as it opens (`hosts_log`) and let go as it closes.
+// the red step with its log's last lines, read as it opens and as another step turns red under it
+// (`hosts_log`), and let go as it closes. A run that is gone meanwhile closes it.
 // Esc, ⌘W or a click outside closes it, but the second click of a double click: the first opened it.
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import SectorBar from "../../components/SectorBar.vue";
 import Spinner from "../../components/Spinner.vue";
 import { useBackdropClose } from "../../lib/dialog";
 import { openUnfocused, useReturnFocus } from "../../lib/dialogFocus";
-import { codeOf, failedStep, giveLabel, giveRun, giveRunMenu, openOnCheckpoint, reviewLine, runLine, runTitle, span } from "../../lib/checkpoint";
+import { codeOf, failedStep, giveLabel, giveRun, giveRunMenu, openOnCheckpoint, reviewLine, runGiving, runLine, runRefusal, runTitle, span, useRunLog } from "../../lib/checkpoint";
 import { KIT } from "../../lib/hud/kit";
 import { t } from "../../lib/i18n";
 import { closeChord } from "../../lib/platform";
 import { projectAgent } from "../../lib/start";
 import { api, now, snapshot } from "../../lib/store";
-import type { RunLog } from "../../lib/types";
+import type { CodeView } from "../../lib/types";
 
 const props = defineProps<{ path: string }>();
 const emit = defineEmits<{ close: [] }>();
@@ -26,7 +28,17 @@ const emit = defineEmits<{ close: [] }>();
 useReturnFocus();
 
 const dialog = ref<HTMLDialogElement | null>(null);
-const code = computed(() => codeOf(props.path));
+/** The project as last read with a run: one whose run is gone (another branch, no longer read) stays
+ * drawn while the call fades out. */
+const code = shallowRef<CodeView | null>(null);
+watch(
+  () => codeOf(props.path),
+  (read) => {
+    if (read?.run) code.value = read;
+    else dismiss();
+  },
+  { immediate: true },
+);
 const run = computed(() => code.value?.run ?? null);
 const red = computed(() => failedStep(run.value));
 const project = computed(() => snapshot.value?.projects.find((p) => p.path === props.path) ?? null);
@@ -82,45 +94,28 @@ function onKey(event: KeyboardEvent): void {
   if (!event.repeat) dismiss();
 }
 
-/* ---------- the red step's log: read as it opens, kept by the call alone ---------- */
+/* ---------- the red step's log: kept by the call alone ---------- */
 
-const log = ref<RunLog | null>(null);
-const logState = ref<"idle" | "reading" | "failed">("idle");
-
-function readLog(): void {
-  if (!red.value) return;
-  logState.value = "reading";
-  api.hostsLog(props.path).then(
-    (read) => {
-      log.value = read;
-      logState.value = "idle";
-    },
-    () => (logState.value = "failed"),
-  );
-}
+const { log, logState } = useRunLog(() => props.path);
 
 onMounted(() => {
   window.addEventListener("resize", locate);
   locate();
   openUnfocused(dialog.value);
-  readLog();
+  if (!code.value) dialog.value?.close();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("resize", locate);
   window.clearTimeout(leaveTimer);
-  log.value = null;
 });
 
 /* ---------- what it does ---------- */
 
-const giving = ref(false);
+const giving = computed(() => runGiving.value.get(props.path) ?? null);
+const refusal = computed(() => runRefusal(props.path));
 function give(): void {
-  if (giving.value) return;
-  giving.value = true;
-  void giveRun(props.path)
-    .then(() => dismiss())
-    .finally(() => (giving.value = false));
+  void giveRun(props.path).then((went) => went && dismiss());
 }
 function giveMore(): void {
   void giveRunMenu(props.path);
@@ -191,12 +186,15 @@ function openHost(): void {
 
         <div class="facts">
           <span v-if="red" class="split">
-            <button type="button" :class="['mb', agent === 'codex' ? 'cx' : 'cl']" data-h="btn" :data-tone="agent" :disabled="giving" @click="give"><AgentMark :agent="agent" :size="11" />{{ giveLabel(agent) }}</button>
-            <button type="button" :class="['mb', 'sq', agent === 'codex' ? 'cx' : 'cl']" data-h="btn" :data-tone="agent" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" @click="giveMore"><Icon name="chevron-down" :size="10" /></button>
+            <button type="button" :class="['mb', agent === 'codex' ? 'cx' : 'cl']" data-h="btn" :data-tone="agent" :disabled="!!giving" :aria-busy="giving === 'give'" @click="give"><Spinner v-if="giving === 'give'" :size="11" /><AgentMark v-else :agent="agent" :size="11" />{{ giveLabel(agent) }}</button>
+            <button type="button" :class="['mb', 'sq', agent === 'codex' ? 'cx' : 'cl']" data-h="btn" :data-tone="agent" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" :disabled="!!giving" :aria-busy="giving === 'more'" @click="giveMore"><Spinner v-if="giving === 'more'" :size="10" /><Icon v-else name="chevron-down" :size="10" /></button>
           </span>
           <button type="button" class="mb" data-h="btn" @click="openHost"><Icon name="arrow-up-right" :size="11" />{{ red ? t("checkpoint.fullLog") : t(`checkpoint.openHost.${code.host}`) }}</button>
           <button type="button" class="mb" data-h="btn" @click="openOnCheckpoint(path)"><Icon name="pull-request" :size="11" />{{ t("checkpoint.openPage") }}</button>
         </div>
+        <Collapse :show="!!refusal">
+          <p class="refusal" role="alert">{{ refusal }}</p>
+        </Collapse>
       </div>
     </template>
   </dialog>
@@ -543,6 +541,15 @@ function openHost(): void {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 14px;
+}
+
+.refusal {
+  margin: 0;
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bad-text);
+  user-select: text;
 }
 
 .split {

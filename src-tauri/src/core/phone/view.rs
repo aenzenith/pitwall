@@ -288,7 +288,9 @@ impl Core {
             .map(|code| {
                 let name = snapshot.projects.iter().find(|project| project.path == code.path).map(|project| project.name.clone()).unwrap_or_default();
                 let run = match code.run.as_ref().map(|run| run.state) {
-                    Some(crate::hosts::RunState::Running) => "running",
+                    // One that waits for someone goes as running: the phone knows no other word for a
+                    // run that isn't over.
+                    Some(crate::hosts::RunState::Running | crate::hosts::RunState::Waiting) => "running",
                     Some(crate::hosts::RunState::Ok) => "passed",
                     Some(crate::hosts::RunState::Failed | crate::hosts::RunState::Nostart) => "failed",
                     Some(crate::hosts::RunState::Stopped) => "stopped",

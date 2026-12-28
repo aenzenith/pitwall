@@ -649,6 +649,7 @@ impl Core {
             let run = code.run.as_ref().map(|run| {
                 let state = match run.state {
                     crate::hosts::RunState::Running => "running",
+                    crate::hosts::RunState::Waiting => "waiting for someone's go-ahead",
                     crate::hosts::RunState::Ok => "passed",
                     crate::hosts::RunState::Failed => "failed",
                     crate::hosts::RunState::Nostart => "failed to start",

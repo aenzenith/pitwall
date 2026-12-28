@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Marquee from "../../components/Marquee.vue";
 import SectorBar from "../../components/SectorBar.vue";
@@ -10,7 +11,7 @@ import { agentOf } from "../../lib/agents";
 import { cardAgent } from "../../lib/board";
 import { serverLines, useAddress } from "../../lib/address";
 import { filesShown, toggleFiles } from "../../lib/explorer";
-import { HOST_NAMES, clock, codeOf, delta, failedStep, giveLabel, giveRun, giveRunMenu, hostSettings, isHidden, isRed, reviewLine, runCall, runEnd, runSub, runTitle, span } from "../../lib/checkpoint";
+import { HOST_NAMES, clock, codeOf, delta, failedStep, giveLabel, giveRun, giveRunMenu, hostSettings, isHidden, isRed, reviewLine, runCall, runEnd, runGiving, runRefusal, runSub, runTitle, span } from "../../lib/checkpoint";
 import { ago, editorName, gitLine, heldLine } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { resultLabel } from "../../lib/laps";
@@ -76,12 +77,8 @@ const runRight = computed(() => {
   return r.ended ? span(r.ended - r.started) : "";
 });
 const runStrip = computed(() => (isRed(run.value) ? "bad" : run.value?.state === "ok" ? "run" : "white"));
-const giving = ref(false);
-function giveCode(): void {
-  if (giving.value) return;
-  giving.value = true;
-  void giveRun(props.lane.path).finally(() => (giving.value = false));
-}
+const giving = computed(() => runGiving.value.get(props.lane.path) ?? null);
+const refusal = computed(() => runRefusal(props.lane.path));
 
 /** A session's name, as the Sessions page lists it. */
 function titleOf(agent: LaneAgent): string {
@@ -226,11 +223,14 @@ const laps = computed(() =>
         </div>
         <div v-if="red" class="kacts">
           <span class="ksplit">
-            <button type="button" data-h="btn" :data-tone="codeAgent" class="mb cl" :disabled="giving" @click="giveCode"><AgentMark :agent="codeAgent" :size="11" />{{ giveLabel(codeAgent) }}</button>
-            <button type="button" data-h="btn" :data-tone="codeAgent" class="mb cl only" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" @click="giveRunMenu(lane.path)"><Icon name="chevron-down" :size="10" /></button>
+            <button type="button" data-h="btn" :data-tone="codeAgent" class="mb cl" :disabled="!!giving" :aria-busy="giving === 'give'" @click="giveRun(lane.path)"><Spinner v-if="giving === 'give'" :size="11" /><AgentMark v-else :agent="codeAgent" :size="11" />{{ giveLabel(codeAgent) }}</button>
+            <button type="button" data-h="btn" :data-tone="codeAgent" class="mb cl only" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" :disabled="!!giving" :aria-busy="giving === 'more'" @click="giveRunMenu(lane.path)"><Spinner v-if="giving === 'more'" :size="10" /><Icon v-else name="chevron-down" :size="10" /></button>
           </span>
           <button type="button" data-h="btn" class="mb" @click="runCall = lane.path">{{ t("checkpoint.details") }}</button>
         </div>
+        <Collapse :show="!!refusal">
+          <p class="krefusal" role="alert">{{ refusal }}</p>
+        </Collapse>
       </div>
 
       <div v-if="lane.agents.length" class="psec">
@@ -307,6 +307,7 @@ const laps = computed(() =>
   color: var(--crash-text);
 }
 .overview .psec.kod .krun.running .kg,
+.overview .psec.kod .krun.waiting .kg,
 .overview .psec.kod .krun.stopped .kg {
   color: var(--ov-dim);
 }
@@ -342,6 +343,14 @@ const laps = computed(() =>
   display: flex;
   gap: 6px;
   padding: 0 4px 4px 26px;
+}
+.overview .psec.kod .krefusal {
+  margin: 0;
+  padding: 2px 6px 6px 26px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--bad-text);
+  user-select: text;
 }
 :root .overview.holo .psec.kod .mb.cl[data-tone="codex"] {
   color: var(--ov-codex-text);

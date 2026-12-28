@@ -811,7 +811,7 @@ export const api = {
   hostsHide: (path: string, hidden: boolean) => invoke("hosts_hide", { path, hidden }),
   hostsRefresh: () => invoke("hosts_refresh"),
   /** The red step's log tail, read now and kept by the caller alone. */
-  hostsLog: (path: string) => invoke<import("./types").RunLog>("hosts_log", { path }),
+  hostsLog: (path: string, seen: import("./types").SeenStep) => invoke<import("./types").RunLog>("hosts_log", { path, seen }),
   /** A page of the host in the browser: the branch's pull request, its run, or a review asked (`id`). */
   hostsCopyPr: (path: string) => invoke("hosts_copy_pr", { path }),
   hostsOpen: (path: string, what: "pr" | "run" | "ask", id?: number) => invoke("hosts_open", { path, what, id }),

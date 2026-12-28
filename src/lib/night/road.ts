@@ -110,6 +110,9 @@ export const road = computed<Road>(() => {
       const done = run.steps.filter((step) => step.state === "ok").length;
       const head = end ? t("checkpoint.gate.ends", { time: clock(end) }) : t("checkpoint.gate.running");
       gates.push({ ...base, at: minutes(end ?? run.started), ci: { state: "running", steps, head, sub: `${pr} · ${t("checkpoint.gate.jobs", { done, all: run.steps.length })}` } });
+    } else if (run.state === "waiting") {
+      const done = run.steps.filter((step) => step.state === "ok").length;
+      gates.push({ ...base, at: minutes(run.started), ci: { state: "waiting", steps, head: t("checkpoint.gate.waiting"), sub: `${pr} · ${t("checkpoint.gate.jobs", { done, all: run.steps.length })}` } });
     } else if (run.state === "nostart") {
       gates.push({ ...base, at: minutes(run.ended ?? run.started), ci: { state: "nostart", steps: [], head: t("checkpoint.gate.nostart"), sub: `${pr} · ${t("checkpoint.gate.noJobs")}` } });
     } else if (run.state === "failed") {

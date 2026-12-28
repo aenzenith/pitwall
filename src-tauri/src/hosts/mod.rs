@@ -365,12 +365,22 @@ pub struct Pr {
 #[serde(rename_all = "lowercase")]
 pub enum RunState {
     Running,
+    /// Held for a person's go-ahead (Bitbucket's manual step, a GitHub environment's approval):
+    /// nothing of it runs until then, however long that takes.
+    Waiting,
     Ok,
     Failed,
     /// Ended without starting a job: a workflow file that doesn't parse, GitHub's `startup_failure`.
     Nostart,
     /// Stopped by someone, or cancelled.
     Stopped,
+}
+
+impl RunState {
+    /// It ended: neither under way nor held for someone.
+    pub fn over(self) -> bool {
+        !matches!(self, Self::Running | Self::Waiting)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

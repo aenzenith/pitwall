@@ -4,14 +4,14 @@
 // run's call, the Kontrol noktası page and a project's details. Nothing here asks a host anything;
 // the core does, and opens their pages.
 
-import { computed, ref } from "vue";
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from "vue";
 
 import { clock } from "./day";
 import { t } from "./i18n";
 import { ago } from "./format";
 import { panelMeasure } from "./panel";
 import { api, snapshot } from "./store";
-import type { Agent, Card, CodeRun, CodeView, Host, HostsView, RunStep } from "./types";
+import type { Agent, CodeRun, CodeView, Host, HostsView, RunLog, RunStep } from "./types";
 import { partOf } from "./agentParts";
 
 /** Every project read, by path. */
@@ -120,6 +120,10 @@ export function stepFill(step: RunStep, at: number): number {
 /** The run's line under its title: how far it is, or what failed, or when it ended. */
 export function runSub(run: CodeRun, at: number): string {
   if (run.state === "nostart") return t("checkpoint.run.noJobs");
+  if (run.state === "waiting") {
+    const done = run.steps.filter((step) => step.state === "ok").length;
+    return [...(run.steps.length ? [t("checkpoint.run.progress", { done, all: run.steps.length })] : []), t("checkpoint.run.waits")].join(" · ");
+  }
   if (run.state === "running") {
     const done = run.steps.filter((step) => step.state === "ok").length;
     const parts = [t("checkpoint.run.progress", { done, all: run.steps.length })];
@@ -161,11 +165,90 @@ export function reviewLine(code: CodeView): string {
   return parts.join(" · ");
 }
 
+/** A project's red run being given (`give`) or its card written for the board (`more`), wherever it
+ * was pressed: neither is asked for twice, a second card would be written. */
+export const runGiving = ref<ReadonlyMap<string, "give" | "more">>(new Map());
+/** Why a project's red run last didn't go to its agent, and which run that was. */
+const runRefused = ref<ReadonlyMap<string, { run: string; why: string }>>(new Map());
+function redKey(path: string): string {
+  const run = codeOf(path)?.run;
+  const step = failedStep(run);
+  return run ? `${run.number}:${run.commit}:${run.started}:${step?.name}:${step?.part ?? ""}` : "";
+}
+
+/** Why the red run as it stands wasn't given, until the next try; empty: nothing to say. */
+export function runRefusal(path: string): string {
+  const refused = runRefused.value.get(path);
+  return refused && refused.run === redKey(path) ? refused.why : "";
+}
+
+/** One give of a project's run at a time, its failure kept to be said (`runRefusal`). False: it
+ * didn't go. */
+async function handRun(path: string, how: "give" | "more", go: () => Promise<void>): Promise<boolean> {
+  if (runGiving.value.has(path)) return false;
+  const run = redKey(path);
+  runGiving.value = new Map(runGiving.value).set(path, how);
+  const refused = new Map(runRefused.value);
+  refused.delete(path);
+  runRefused.value = refused;
+  try {
+    await go();
+    return true;
+  } catch (error) {
+    // The core's own words for a run that turned meanwhile are no sentence for the user.
+    const why = String(error);
+    runRefused.value = new Map(runRefused.value).set(path, { run, why: why === "no run" || why === "no red step" ? t("checkpoint.give.gone") : why });
+    return false;
+  } finally {
+    const left = new Map(runGiving.value);
+    left.delete(path);
+    runGiving.value = left;
+  }
+}
+
+/** A project's red step's log, read while `shown` says it is on the page and again as another step
+ * turns red under it; kept by the page alone. An answer for a step no longer shown is dropped. */
+export function useRunLog(path: () => string, shown: () => boolean = () => true): { log: Ref<RunLog | null>; logState: Ref<"idle" | "reading" | "failed"> } {
+  const log = shallowRef<RunLog | null>(null);
+  const logState = ref<"idle" | "reading" | "failed">("idle");
+  let asked = 0;
+  watch(
+    () => (shown() && failedStep(codeOf(path())?.run) ? `${path()}\n${redKey(path())}` : null),
+    (key) => {
+      const mine = ++asked;
+      log.value = null;
+      const run = codeOf(path())?.run;
+      const step = failedStep(run);
+      logState.value = key && step ? "reading" : "idle";
+      if (!key || !run || !step) return;
+      api.hostsLog(path(), { number: run.number, commit: run.commit, started: run.started, step: step.name, part: step.part }).then(
+        (read) => {
+          if (mine !== asked) return;
+          log.value = read;
+          logState.value = "idle";
+        },
+        (error) => {
+          // The core has a newer run already: the page is about to hear of it, and asks again then.
+          if (mine === asked && String(error) !== "another run") logState.value = "failed";
+        },
+      );
+    },
+    { immediate: true },
+  );
+  onScopeDispose(() => {
+    asked++;
+    log.value = null;
+  });
+  return { log, logState };
+}
+
 /** "Claude'a ver": the run's card, at the top of "Up next", given at once as the project starts
  * its sessions (as the board's button does). */
-export async function giveRun(path: string): Promise<void> {
-  const card = await api.hostsCard(path);
-  await api.boardGive(card.id, "new", panelMeasure.size());
+export function giveRun(path: string): Promise<boolean> {
+  return handRun(path, "give", async () => {
+    const card = await api.hostsCard(path);
+    await api.boardGive(card.id, "new", panelMeasure.size());
+  });
 }
 
 /** The card the board opens its give panel for, once it shows (the chevron beside "Claude'a ver"). */
@@ -175,12 +258,23 @@ export const boardGiveFor = ref<{ id: string; path: string } | null>(null);
 export const pageAsked = ref<"board" | "checkpoint" | "mail" | "gchat" | "overview" | null>(null);
 
 /** The chevron: the run's card is written, and the board opens on it with its ways to give. */
-export async function giveRunMenu(path: string): Promise<Card> {
-  const card = await api.hostsCard(path);
-  boardGiveFor.value = { id: card.id, path };
-  runCall.value = null;
-  pageAsked.value = "board";
-  return card;
+export function giveRunMenu(path: string): Promise<boolean> {
+  return handRun(path, "more", async () => {
+    const card = await api.hostsCard(path);
+    boardGiveFor.value = { id: card.id, path };
+    runCall.value = null;
+    pageAsked.value = "board";
+  });
+}
+
+/** When the page last asked for everything to be read again. */
+let refreshed = 0;
+
+/** Everything read again as the page opens, at most once a minute however often it is opened. */
+export function refreshCodes(): void {
+  if (Date.now() - refreshed <= 60_000) return;
+  refreshed = Date.now();
+  void api.hostsRefresh();
 }
 
 /** "Kontrol noktasında aç": the page, the project's row picked. */

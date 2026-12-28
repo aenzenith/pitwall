@@ -634,6 +634,10 @@ pub(super) fn run(core: &Arc<Core>, conn: &Arc<Conn>, verb: &str, args: &Value, 
         }
         "run.give" => {
             let path = core.phone_path(args)?;
+            // Asked again once its agent has it (a tap tried again): it is given already.
+            if let Some(card) = core.hosts_card_at_work(&path) {
+                return Ok(card_row(&card, false));
+            }
             let card = core.hosts_card(&path).map_err(|error| failed("refused", error))?;
             core.board_give(&card.id, Give::New, None).map_err(|error| failed("refused", error))?;
             Ok(card_row(&card, false))

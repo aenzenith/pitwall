@@ -4,18 +4,18 @@
 // details it is short, without the log: the red step, "Claude'a ver" and "Ayrıntı", which opens
 // the run's call. On the checkpoint's page (`full`) every job shows, and the red one's log is read
 // as it opens (`hosts_log`), kept by this section alone and let go with it.
-import { computed, ref, watch } from "vue";
+import { computed } from "vue";
 
 import AgentMark from "../../components/AgentMark.vue";
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import SectorBar from "../../components/SectorBar.vue";
 import Spinner from "../../components/Spinner.vue";
-import { HOST_NAMES, codeOf, failedStep, giveLabel, giveRun, giveRunMenu, reviewLine, runCall, runLine, runTitle, span } from "../../lib/checkpoint";
+import { HOST_NAMES, codeOf, failedStep, giveLabel, giveRun, giveRunMenu, reviewLine, runCall, runGiving, runLine, runRefusal, runTitle, span, useRunLog } from "../../lib/checkpoint";
 import { ago } from "../../lib/format";
 import { t } from "../../lib/i18n";
 import { projectAgent } from "../../lib/start";
 import { api, now, snapshot } from "../../lib/store";
-import type { RunLog } from "../../lib/types";
 
 const props = defineProps<{ path: string; full?: boolean }>();
 
@@ -24,36 +24,20 @@ const run = computed(() => code.value?.run ?? null);
 const red = computed(() => failedStep(run.value));
 const agent = computed(() => projectAgent(snapshot.value?.projects.find((p) => p.path === props.path)));
 const hostIn = computed(() => (code.value ? t(`checkpoint.openHost.${code.value.host}`) : ""));
-const tone = computed(() => (run.value?.state === "failed" || run.value?.state === "nostart" ? "bad" : run.value?.state === "running" ? "idle" : run.value?.state === "stopped" ? "idle" : "run"));
+const tone = computed(() => (run.value?.state === "failed" || run.value?.state === "nostart" ? "bad" : run.value?.state === "ok" ? "run" : "idle"));
 
 const runText = computed(() => (run.value ? runLine(run.value, now.value) : ""));
 
 /** The red step's log, read for the full section. */
-const log = ref<RunLog | null>(null);
-const logState = ref<"idle" | "reading" | "failed">("idle");
-watch(
-  () => [props.full, red.value?.name, run.value?.number] as const,
-  ([full, step]) => {
-    log.value = null;
-    logState.value = "idle";
-    if (!full || !step) return;
-    logState.value = "reading";
-    api.hostsLog(props.path).then(
-      (read) => {
-        log.value = read;
-        logState.value = "idle";
-      },
-      () => (logState.value = "failed"),
-    );
-  },
-  { immediate: true },
+const { log, logState } = useRunLog(
+  () => props.path,
+  () => !!props.full,
 );
 
-const giving = ref(false);
+const giving = computed(() => runGiving.value.get(props.path) ?? null);
+const refusal = computed(() => runRefusal(props.path));
 function give(): void {
-  if (giving.value) return;
-  giving.value = true;
-  void giveRun(props.path).finally(() => (giving.value = false));
+  void giveRun(props.path);
 }
 function giveMore(): void {
   void giveRunMenu(props.path);
@@ -109,11 +93,14 @@ function openHost(): void {
         </div>
         <div class="acts cacts">
           <span class="bsplit">
-            <button type="button" class="bbtn claude" data-h="btn" :data-tone="agent" data-cut="4" :disabled="giving" @click="give"><AgentMark :agent="agent" :size="12" /><span>{{ giveLabel(agent) }}</span></button>
-            <button type="button" class="bbtn claude square" data-h="btn" :data-tone="agent" data-cut="4" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" @click="giveMore"><Icon name="chevron-down" :size="11" /></button>
+            <button type="button" class="bbtn claude" data-h="btn" :data-tone="agent" data-cut="4" :disabled="!!giving" :aria-busy="giving === 'give'" @click="give"><Spinner v-if="giving === 'give'" :size="12" /><AgentMark v-else :agent="agent" :size="12" /><span>{{ giveLabel(agent) }}</span></button>
+            <button type="button" class="bbtn claude square" data-h="btn" :data-tone="agent" data-cut="4" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" :disabled="!!giving" :aria-busy="giving === 'more'" @click="giveMore"><Spinner v-if="giving === 'more'" :size="11" /><Icon v-else name="chevron-down" :size="11" /></button>
           </span>
           <button type="button" class="k-btn" data-h="btn" data-ghostbtn data-cut="3" @click="runCall = path">{{ t("checkpoint.details") }}</button>
         </div>
+        <Collapse :show="!!refusal">
+          <p class="refusal crefusal" role="alert">{{ refusal }}</p>
+        </Collapse>
       </template>
 
       <div v-if="full" class="steps">
@@ -138,11 +125,14 @@ function openHost(): void {
             </template>
             <div class="acts">
               <span class="bsplit">
-                <button type="button" class="bbtn claude" data-h="btn" :data-tone="agent" data-cut="4" :disabled="giving" @click="give"><AgentMark :agent="agent" :size="12" /><span>{{ giveLabel(agent) }}</span></button>
-                <button type="button" class="bbtn claude square" data-h="btn" :data-tone="agent" data-cut="4" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" @click="giveMore"><Icon name="chevron-down" :size="11" /></button>
+                <button type="button" class="bbtn claude" data-h="btn" :data-tone="agent" data-cut="4" :disabled="!!giving" :aria-busy="giving === 'give'" @click="give"><Spinner v-if="giving === 'give'" :size="12" /><AgentMark v-else :agent="agent" :size="12" /><span>{{ giveLabel(agent) }}</span></button>
+                <button type="button" class="bbtn claude square" data-h="btn" :data-tone="agent" data-cut="4" :aria-label="t('checkpoint.give.more')" :title="t('checkpoint.give.more')" :disabled="!!giving" :aria-busy="giving === 'more'" @click="giveMore"><Spinner v-if="giving === 'more'" :size="11" /><Icon v-else name="chevron-down" :size="11" /></button>
               </span>
               <button type="button" class="k-btn" data-h="btn" data-ghostbtn data-cut="3" @click="api.hostsOpen(path, 'run')"><Icon name="arrow-up-right" :size="11" /> {{ t("checkpoint.fullLog") }}</button>
             </div>
+            <Collapse :show="!!refusal" class="srefusal">
+              <p class="refusal" role="alert">{{ refusal }}</p>
+            </Collapse>
           </template>
         </div>
       </div>
@@ -387,5 +377,19 @@ function openHost(): void {
 }
 .cacts {
   margin: 8px 0 0 43px;
+}
+.refusal {
+  margin: 0;
+  padding-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--bad-text);
+  user-select: text;
+}
+.crefusal {
+  margin-left: 43px;
+}
+.srefusal {
+  grid-column: 2 / 4;
 }
 </style>
