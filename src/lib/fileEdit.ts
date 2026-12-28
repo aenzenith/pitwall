@@ -602,14 +602,20 @@ function renamed(files: ProjectFiles, from: string, to: string): void {
   moveBuffers(files.path, from, to);
 }
 
+/** The row of the tree whose copy the core refused, and why, by project: said under the row until
+ * the tree is used again. */
+export const copyRefused = reactive(new Map<string, { path: string; error: Refusal }>());
+
 /** A copy beside the file: its path, or null when the core refused. */
 export async function duplicate(files: ProjectFiles, path: string): Promise<string | null> {
+  copyRefused.delete(files.path);
   try {
     const copy = await api.explorerDuplicate(files.path, path);
     await loadFolder(files, parentOf(path));
     void loadMarks(files);
     return copy;
-  } catch {
+  } catch (reason) {
+    copyRefused.set(files.path, { path, error: typeof reason === "string" ? (reason as Refusal) : "failed" });
     return null;
   }
 }

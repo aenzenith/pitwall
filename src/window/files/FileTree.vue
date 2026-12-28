@@ -20,7 +20,7 @@ import {
   type ProjectFiles,
   type SearchOptions,
 } from "../../lib/explorer";
-import { commitTreeEdit, endTreeEdit, treeEdits, type Refusal } from "../../lib/fileEdit";
+import { commitTreeEdit, copyRefused, endTreeEdit, treeEdits, type Refusal } from "../../lib/fileEdit";
 import { fuzzy, segments } from "../../lib/fuzzy";
 import { t } from "../../lib/i18n";
 import { composing, isMac, keys } from "../../lib/platform";
@@ -95,7 +95,16 @@ function focusRow(path: string): void {
   void nextTick(() => list.value?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`)?.focus());
 }
 
+/** The row the keyboard goes to once `path` is gone: the next one, else the one before. */
+function neighbour(path: string): string | null {
+  const all = entries.value;
+  const at = all.findIndex((row) => row.path === path);
+  if (at < 0) return null;
+  return (all.slice(at + 1).find((row) => !row.path.startsWith(`${path}/`)) ?? all[at - 1])?.path ?? null;
+}
+
 function onKey(event: KeyboardEvent): void {
+  notCopied.value = null;
   const all = entries.value;
   const at = all.findIndex((row) => row.path === focused.value);
   const row = all[at];
@@ -174,6 +183,11 @@ const REFUSALS: Record<Refusal, string> = {
   failed: "files.tree.refused.failed",
 };
 const refusal = computed(() => (editing.value?.error ? t(REFUSALS[editing.value.error] as Parameters<typeof t>[0]) : ""));
+/** The row whose copy was refused, the reason under it until the tree's next click or key. */
+const notCopied = computed({
+  get: () => copyRefused.get(props.files.path) ?? null,
+  set: () => copyRefused.delete(props.files.path),
+});
 
 // A box opened: the search gives way to the tree, and the box takes the keyboard, a rename's name
 // picked up to its extension.
@@ -389,6 +403,12 @@ function onSearchFocus(): void {
   void loadIndex(props.files);
 }
 
+// Files came or went while a search is shown: the names are read again under it.
+watch(
+  () => props.files.indexOld && !!query.value.trim(),
+  (old) => old && void loadIndex(props.files),
+);
+
 const OPTION_KEYS: Record<string, keyof SearchOptions> = { KeyC: "case", KeyW: "word", KeyR: "regex" };
 /** VS Code's keys for the switches: ⌥⌘C, ⌥⌘W, ⌥⌘R on a Mac, Alt+C, Alt+W, Alt+R elsewhere. */
 const optionKeys = (letter: string) => keys(isMac ? `alt+mod+${letter}` : `alt+${letter}`);
@@ -491,7 +511,12 @@ function focusSearch(): void {
   search.value?.select();
 }
 
-defineExpose({ focusSearch });
+/** ⇧⌘E: the row the keyboard was last on. */
+function focusTree(): void {
+  list.value?.querySelector<HTMLElement>("[tabindex='0']")?.focus({ preventScroll: true });
+}
+
+defineExpose({ focusSearch, focusTree, focusRow, neighbour });
 </script>
 
 <template>
@@ -600,7 +625,7 @@ defineExpose({ focusSearch });
       </template>
     </div>
 
-    <div v-else ref="list" class="rows" data-h="list" data-hclip role="tree" :aria-label="t('files.tree')" @keydown="onKey" @contextmenu.self.prevent="emit('menu', $event, '', true)">
+    <div v-else ref="list" class="rows" data-h="list" data-hclip role="tree" :aria-label="t('files.tree')" @click.capture="notCopied = null" @keydown="onKey" @contextmenu.self.prevent="emit('menu', $event, '', true)">
       <template v-for="row in rows" :key="row.path">
         <template v-if="row.kind === 'new' || (row.kind === 'entry' && row.renaming)">
         <div class="row editing" :style="{ paddingLeft: `${BASE + row.depth * STEP}px` }">
@@ -626,8 +651,8 @@ defineExpose({ focusSearch });
         </div>
         <div v-if="refusal" class="edit-error" role="alert" :style="{ marginLeft: `${BASE + row.depth * STEP + 36}px` }">{{ refusal }}</div>
         </template>
+        <template v-else-if="row.kind === 'entry'">
         <div
-          v-else-if="row.kind === 'entry'"
           data-h="row"
           role="treeitem"
           :aria-level="row.depth + 1"
@@ -655,6 +680,8 @@ defineExpose({ focusSearch });
             <span v-else class="letter" :title="markTitle(row.mark)">{{ row.mark }}</span>
           </template>
         </div>
+        <div v-if="notCopied?.path === row.path" class="edit-error" role="alert" :style="{ marginLeft: `${BASE + row.depth * STEP + 36}px` }">{{ t(REFUSALS[notCopied.error] as Parameters<typeof t>[0]) }}</div>
+        </template>
         <div v-else-if="row.kind === 'more'" class="note" :style="{ paddingLeft: `${BASE + row.depth * STEP + 21}px` }">
           <button type="button" class="more" @click="loadFolder(files, row.path.slice(0, row.path.lastIndexOf('/…')), 1_000_000)">{{ t("files.more", { count: row.count }) }}</button>
         </div>

@@ -76,6 +76,8 @@ watch(
         </div>
       </div>
       <div v-if="opened.picked && opened.diff === undefined" class="state"><Spinner /></div>
+      <!-- A change with no line of text to show (a binary file, a bare rename) says so. -->
+      <div v-else-if="opened.picked && !opened.diff?.lines.length" class="state">{{ t(opened.diff ? "scm.noLines" : "files.unreadable") }}</div>
       <DiffView v-else-if="opened.diff" :lines="opened.diff.lines" :palette="coloured?.palette ?? []" :tokens="coloured?.tokens ?? null" />
     </template>
   </div>

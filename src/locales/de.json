@@ -3220,6 +3220,7 @@
     "one": "{count} Datei",
     "other": "{count} Dateien"
   },
+  "scm.noLines": "Es gibt keine Zeilen zu zeigen. Die Datei ist vielleicht kein Text, oder nur ihr Name hat sich geändert.",
   "accounts.main": "Hauptkonto",
   "accounts.title": "Konten",
   "accounts.chip": "Konten · aktiv: {name}",

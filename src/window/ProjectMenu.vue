@@ -24,14 +24,9 @@ import CommandDialog from "./CommandDialog.vue";
  * "New command…" opens its dialog here; what else a row does beyond the core is the window's
  * (`acts`: the terminal panel's, or the main window's for its pages).
  */
-const props = withDefaults(
-  defineProps<{
-    acts: Omit<ProjectMenuActs, "newCommand">;
-    /** "Show files" shows its keys: where the window leaves them to it. */
-    keys?: boolean;
-  }>(),
-  { keys: true },
-);
+const props = defineProps<{ acts: Omit<ProjectMenuActs, "newCommand"> }>();
+/** "Show files" shows its keys: only where they act on this very project (`show`). */
+const keysHere = ref(false);
 
 type Entry = ProjectMenuEntry;
 type Item = ProjectMenuItem;
@@ -86,7 +81,7 @@ const acts = computed<ProjectMenuActs>(() => ({ ...props.acts, newCommand }));
 const entries = computed<Entry[]>(() => {
   const at = target.value;
   if (!at) return [];
-  return projectMenuEntries(at, project.value, acts.value, extra.value, props.keys);
+  return projectMenuEntries(at, project.value, acts.value, extra.value, keysHere.value);
 });
 
 /** The rows the keyboard moves over: the items that can be picked, by their place. */
@@ -102,9 +97,11 @@ function subLabel(entry: SubEntry & { kind: "item" }): string {
   return entry.confirm && asking.value === entry.key ? t("projectMenu.runAgain", { name: entry.label }) : entry.label;
 }
 
-/** Opens the menu where the pointer is, kept inside the window; `rows`: the page's own. */
-function show(event: MenuPoint, what: ProjectMenuTarget, rows: Entry[] = []): void {
+/** Opens the menu where the pointer is, kept inside the window; `rows`: the page's own; `itsKeys`:
+ * the project is the selected one, whose files ⇧⌘E opens. */
+function show(event: MenuPoint, what: ProjectMenuTarget, rows: Entry[] = [], itsKeys = false): void {
   hide();
+  keysHere.value = itsKeys;
   target.value = what;
   extra.value = rows;
   asking.value = null;

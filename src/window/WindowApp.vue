@@ -26,7 +26,7 @@ import { askAway, cardRequest, COLLAPSED_HEIGHT, focusPanel, foldPanel, followPr
 import { followStand, listenPanelState, standPanel } from "../lib/panelStand";
 import { shellRequest } from "../lib/flag";
 import { closeChord, dragRegion, enterKey, isMac, isWindows, keys, reloadChord, terminalChord } from "../lib/platform";
-import { closeFiles, closeShownTab, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, toggleFiles, type FilesWin } from "../lib/explorer";
+import { closeFiles, closeShownTab, filesKey, filesWindows, frontFiles, minimizeFiles, openFile, openLine, projectFiles, raiseFiles, revealInTree, showFiles, type FilesWin } from "../lib/explorer";
 import { dirtyFiles } from "../lib/fileEdit";
 import { canvasCame, canvasesOpen, canvasesUp, canvasesWaiting, canvasKey, showCanvas, toggleCanvases } from "../lib/canvas";
 import { focusTerminal, listRequest, openInWindow, openTarget, pickOnPage, pickRequest } from "../lib/open";
@@ -699,7 +699,8 @@ function rowMenu(event: MouseEvent, project: Project): void {
   // Not for a name another listed project shares: a link on it does nothing.
   const named = projects.value.filter((other) => other.name === project.name).length;
   if (snapshot.value?.settings.cli?.links && named === 1) extra.push({ kind: "item", key: "copy-link", label: t("cli.copyLink"), icon: "copy", sub: linkEntries(project.path), enabled: true });
-  projectMenuView.value?.show(event, { kind: "project", path: project.path }, extra);
+  // The row was just selected: ⇧⌘E opens this project's files.
+  projectMenuView.value?.show(event, { kind: "project", path: project.path }, extra, true);
 }
 
 /** A project's `pitwall://` links, each copied by its line of the row's menu. */
@@ -861,10 +862,11 @@ function onKey(event: KeyboardEvent): void {
     closeFront(event);
   } else if (reloadChord(event)) {
     reloadCanvas(event);
-  } else if ((isMac ? event.metaKey : event.ctrlKey) && event.shiftKey && !event.altKey && event.code === "KeyE" && shown.value) {
-    // ⇧⌘E: the selected project's files, in their floating window (files/FilesWindow).
+  } else if ((isMac ? event.metaKey : event.ctrlKey) && event.shiftKey && !event.altKey && event.code === "KeyE") {
+    // ⇧⌘E: the selected project's files, in their floating window (files/FilesWindow); in such a
+    // window, that one.
     event.preventDefault();
-    toggleFiles(shown.value.path);
+    if (!event.repeat && !document.querySelector("dialog[open]")) filesKey(event.target, shown.value?.path ?? null);
   } else canvasKey(event, isMac);
 }
 

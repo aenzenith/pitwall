@@ -3100,6 +3100,7 @@
   "scm.commitFiles": {
     "other": "{count} 個のファイル"
   },
+  "scm.noLines": "表示できる行がありません。テキストファイルではないか、名前だけが変わった可能性があります。",
   "accounts.main": "メインアカウント",
   "accounts.title": "アカウント",
   "accounts.chip": "アカウント · 使用中: {name}",

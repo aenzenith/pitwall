@@ -3287,6 +3287,7 @@
     "many": "{count} archivos",
     "other": "{count} archivos"
   },
+  "scm.noLines": "No hay líneas que mostrar. Puede que el archivo no sea de texto o que solo haya cambiado su nombre.",
   "accounts.main": "Cuenta principal",
   "accounts.title": "Cuentas",
   "accounts.chip": "Cuentas · en uso: {name}",

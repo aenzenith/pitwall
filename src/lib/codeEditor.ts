@@ -29,9 +29,12 @@ import {
 import { BOLD, ITALIC, UNDERLINE } from "./highlight";
 import type { GutterMark } from "./unifiedDiff";
 
-/** What the window's own bar does with the editor's keys (CodeEditor sets them as it shows a
- * file): save, the find bar, the replace row, going to a line. */
-export const editorKeys: { save?: () => void; saveAll?: () => void; find?: () => void; replace?: () => void; goto?: () => void } = {};
+/** What the window's own bar does with the editor's keys: save, the find bar, the replace row,
+ * going to a line. Each editor's own (CodeEditor sets them as it mounts): with two Files windows
+ * up, a key acts in the one being typed in. */
+export type EditorKeys = { save: () => void; saveAll: () => void; find: () => void; replace: () => void; goto: () => void };
+export const editorKeys = new WeakMap<EditorView, EditorKeys>();
+const own = (act: keyof EditorKeys) => (view: EditorView) => (editorKeys.get(view)?.[act](), true);
 
 /** A change the window makes, not the user: the file read again from the disk. Never a step of
  * the undo history, never a reason to keep the preview tab. */
@@ -265,11 +268,11 @@ const isMacKeys = /Mac|iPhone|iPad/.test(navigator.platform);
  * (Ctrl+G elsewhere) goes to a line. */
 const ownKeys = Prec.highest(
   keymap.of([
-    { key: "Mod-s", preventDefault: true, run: () => (editorKeys.save?.(), true) },
-    { key: isMacKeys ? "Mod-Alt-s" : "Mod-k s", preventDefault: true, run: () => (editorKeys.saveAll?.(), true) },
-    { key: "Mod-f", preventDefault: true, run: () => (editorKeys.find?.(), true) },
-    { key: isMacKeys ? "Mod-Alt-f" : "Mod-h", preventDefault: true, run: () => (editorKeys.replace?.(), true) },
-    { key: "Ctrl-g", preventDefault: true, run: () => (editorKeys.goto?.(), true) },
+    { key: "Mod-s", preventDefault: true, run: own("save") },
+    { key: isMacKeys ? "Mod-Alt-s" : "Mod-k s", preventDefault: true, run: own("saveAll") },
+    { key: "Mod-f", preventDefault: true, run: own("find") },
+    { key: isMacKeys ? "Mod-Alt-f" : "Mod-h", preventDefault: true, run: own("replace") },
+    { key: "Ctrl-g", preventDefault: true, run: own("goto") },
   ]),
 );
 

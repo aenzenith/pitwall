@@ -5,7 +5,7 @@ import Icon from "../../components/Icon.vue";
 import StatusIcon from "../../components/StatusIcon.vue";
 import { agentsFor } from "../../lib/agents";
 import { attachToChat, useChatLink } from "../../lib/chat/filesLink";
-import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, under, type FilesWin, type Rect } from "../../lib/explorer";
+import { absolutePath, changesOf, closeFiles, closeShownTab, COMMIT_TAB, filesKeyboard, followGit, forgetFiles, minimizeFiles, openFile, peekFiles, raiseFiles, refreshFiles, toggleFolder, under, type FilesWin, type Rect } from "../../lib/explorer";
 import { dirtyFiles, duplicate, followDisk, parentOf, startTreeEdit, type Buffer } from "../../lib/fileEdit";
 import { KIT } from "../../lib/hud/kit";
 import { EDGES, SIDE, useFloat } from "../../lib/floatWin";
@@ -58,24 +58,29 @@ const MIN_W = 520;
 const MIN_H = 320;
 
 /** Where it first opens: beside the sidebar, centred, each window a step from the one before. */
-function fallback(): Rect {
-  const w = Math.min(960, Math.max(MIN_W, innerWidth - SIDE - 80));
-  const h = Math.min(640, Math.max(MIN_H, innerHeight - 110));
+function fallback(room: { w: number; h: number }): Rect {
+  const w = Math.min(960, Math.max(MIN_W, room.w - SIDE - 80));
+  const h = Math.min(640, Math.max(MIN_H, room.h - 110));
   const step = 28 * win.cascade;
-  const x = Math.max(SIDE + 16, Math.round((innerWidth - SIDE - w) / 2) + SIDE);
-  const y = Math.max(40, Math.round((innerHeight - h) / 2));
-  return { x: Math.min(x + step, Math.max(x, innerWidth - w - 8)), y: Math.min(y + step, Math.max(y, innerHeight - h - 8)), w, h };
+  const x = Math.max(SIDE + 16, Math.round((room.w - SIDE - w) / 2) + SIDE);
+  const y = Math.max(40, Math.round((room.h - h) / 2));
+  return { x: Math.min(x + step, Math.max(x, room.w - w - 8)), y: Math.min(y + step, Math.max(y, room.h - h - 8)), w, h };
 }
 
 const root = ref<HTMLElement | null>(null);
-const { rect, style, toggleMax, begin, move, end } = useFloat(win, root, { w: MIN_W, h: MIN_H }, fallback);
+const { frame, style, toggleMax, begin, move, end } = useFloat(win, root, { w: MIN_W, h: MIN_H }, fallback);
 
 /* ---------- the tree's width ---------- */
+
+/** `tree` as the window has room for it: the file keeps 300 however narrow the window got, and the
+ * width picked comes back with the room. */
+const treeRoom = (tree: number): number => Math.max(160, Math.min(tree, frame.value.w - 300));
+const treeWidth = computed(() => treeRoom(win.tree));
 
 let split: { x: number; from: number } | null = null;
 
 function beginSplit(event: PointerEvent): void {
-  split = { x: event.clientX, from: win.tree };
+  split = { x: event.clientX, from: treeWidth.value };
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   event.preventDefault();
   holding(true);
@@ -87,14 +92,14 @@ function endSplit(): void {
 }
 
 function moveSplit(event: PointerEvent): void {
-  if (split) win.tree = Math.min(Math.max(split.from + event.clientX - split.x, 160), rect.value.w - 300);
+  if (split) win.tree = treeRoom(split.from + event.clientX - split.x);
 }
 
 function splitKey(event: KeyboardEvent): void {
   const by = event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0;
   if (!by) return;
   event.preventDefault();
-  win.tree = Math.min(Math.max(win.tree + by, 160), rect.value.w - 300);
+  win.tree = treeRoom(treeWidth.value + by);
 }
 
 /* ---------- what is shown, read again when it may have changed ---------- */
@@ -212,11 +217,25 @@ function treeAct(act: "rename" | "duplicate" | "trash", file: string, dir: boole
   if (!target || !file) return;
   if (act === "rename") startTreeEdit(target, { kind: "rename", path: file, dir });
   else if (act === "duplicate") void duplicate(target, file).then((copy) => copy && openFile(target, copy, true));
-  else trashAsk.value = { path: file, dir, unsaved: dirtyFiles(win.path).filter((buffer) => buffer.file === file || buffer.file.startsWith(`${file}/`)) };
+  else trashAsk.value = { path: file, dir, next: tree.value?.neighbour(file) ?? null, gone: false, unsaved: dirtyFiles(win.path).filter((buffer) => buffer.file === file || buffer.file.startsWith(`${file}/`)) };
 }
 
 /** The tree's "Move to Trash", waiting for its yes. */
-const trashAsk = shallowRef<{ path: string; dir: boolean; unsaved: Buffer[] } | null>(null);
+const trashAsk = shallowRef<{ path: string; dir: boolean; unsaved: Buffer[]; next: string | null; gone: boolean } | null>(null);
+
+/** The dialog closed. The row that went takes the keyboard's place with it: the row beside it takes
+ * the keyboard, so the next key still reaches this window and its tree. */
+function trashed(): void {
+  const ask = trashAsk.value;
+  trashAsk.value = null;
+  if (!ask?.gone) return;
+  if (files.value && ask.next) files.value.focus = ask.next;
+  void nextTick(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (ask.next && tree.value) tree.value.focusRow(ask.next);
+    else viewer.value?.focusView();
+  });
+}
 
 /** A new file made in the tree: open, the keyboard in its text. */
 function created(path: string): void {
@@ -228,6 +247,33 @@ function created(path: string): void {
 
 const tree = ref<InstanceType<typeof FileTree> | null>(null);
 const viewer = ref<InstanceType<typeof FileViewer> | null>(null);
+
+/** The keyboard asked for (⇧⌘E, another window that had it closed): in what the window shows, else
+ * in its tree, which a new window is still reading. */
+let treeKeyboard = false;
+watch(
+  () => filesKeyboard.value === win.path && !!root.value,
+  (asked) => {
+    if (!asked) return;
+    filesKeyboard.value = null;
+    void nextTick(() => {
+      viewer.value?.focusView();
+      treeKeyboard = !files.value?.active && win.side === "files";
+      if (treeKeyboard && files.value?.folders.get("")?.listing) toTree();
+    });
+  },
+  { immediate: true, flush: "post" },
+);
+watch(
+  () => !!files.value?.folders.get("")?.listing,
+  (read) => read && treeKeyboard && void nextTick(toTree),
+);
+
+/** From the viewer's bare box, where the keyboard waited; never from where the user took it since. */
+function toTree(): void {
+  treeKeyboard = false;
+  if (document.activeElement?.classList.contains("viewer") && root.value?.contains(document.activeElement)) tree.value?.focusTree();
+}
 
 /** The window's link to the chat (lib/chat/filesLink): its file and lines, "Sohbete ekle", ⌥K. */
 const chat = useChatLink(win, root);
@@ -396,6 +442,7 @@ function winLeave(el: Element, done: () => void): void {
       ref="root"
       :class="['files-win', { max: win.maximized }]"
       :style="[style, { zIndex: win.z }]"
+      :data-win="win.path"
       data-hroot="window"
       data-h="pane"
       :data-cut="win.maximized ? '0' : '10 10 10 10'"
@@ -431,13 +478,13 @@ function winLeave(el: Element, done: () => void): void {
           v-if="win.side === 'files'"
           ref="tree"
           :files="files"
-          :style="{ width: `${win.tree}px` }"
+          :style="{ width: `${treeWidth}px` }"
           class="tree"
           @menu="(at, file, dir) => itemMenu(at, file, dir, [], true)"
           @act="treeAct"
           @created="created"
         />
-        <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${win.tree}px` }" v-model:split="win.scmSplit" class="tree" @menu="(event, file) => itemMenu(event, file, false)" />
+        <SourceControl v-else-if="win.side === 'scm'" :files="files" :project="project" :style="{ width: `${treeWidth}px` }" v-model:split="win.scmSplit" class="tree" @menu="(event, file) => itemMenu(event, file, false)" />
         <div
           v-if="win.side"
           class="split"
@@ -445,7 +492,7 @@ function winLeave(el: Element, done: () => void): void {
           aria-orientation="vertical"
           tabindex="0"
           :aria-label="t('files.resizeTree')"
-          :aria-valuenow="win.tree"
+          :aria-valuenow="treeWidth"
           @pointerdown="beginSplit"
           @pointermove="moveSplit"
           @pointerup="endSplit"
@@ -474,7 +521,7 @@ function winLeave(el: Element, done: () => void): void {
       </template>
     </section>
   </Transition>
-  <TrashDialog v-if="trashAsk && files" :files="files" :path="trashAsk.path" :dir="trashAsk.dir" :unsaved="trashAsk.unsaved" @close="trashAsk = null" />
+  <TrashDialog v-if="trashAsk && files" :files="files" :path="trashAsk.path" :dir="trashAsk.dir" :unsaved="trashAsk.unsaved" @gone="trashAsk.gone = true" @close="trashed" />
 </template>
 
 <style scoped src="../detail/detail.css"></style>

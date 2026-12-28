@@ -3190,6 +3190,7 @@
     "one": "{count} dosya",
     "other": "{count} dosya"
   },
+  "scm.noLines": "Gösterilecek satır yok. Dosya metin olmayabilir ya da yalnız adı değişmiştir.",
   "accounts.main": "Ana hesap",
   "accounts.title": "Hesaplar",
   "accounts.chip": "Hesaplar · kullanımda: {name}",

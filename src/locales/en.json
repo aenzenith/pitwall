@@ -3220,6 +3220,7 @@
     "one": "{count} file",
     "other": "{count} files"
   },
+  "scm.noLines": "There are no lines to show. The file may not be text, or only its name changed.",
   "accounts.main": "Main account",
   "accounts.title": "Accounts",
   "accounts.chip": "Accounts · {name} in use",

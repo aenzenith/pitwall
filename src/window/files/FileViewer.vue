@@ -63,7 +63,29 @@ function save(): void {
 /** A strip's button pressed: once what it does is done, the keyboard is back in the text (the
  * button it had is gone with the strip). */
 function stripDone(done?: unknown): void {
-  void Promise.resolve(done).then(() => nextTick(() => editor.value?.focus()));
+  void Promise.resolve(done).then(() => nextTick(() => (editor.value ? editor.value.focus() : focusView())));
+}
+
+/** The keyboard in what is shown now: the text, the preview, else the viewer's own box, so the
+ * window's keys (⌘S, ⌘F, ⌘W) still reach it. */
+function focusView(): void {
+  const root = viewerRoot.value;
+  // The editor stays, hidden, under the strip's Compare.
+  const drawn = [...(root?.querySelectorAll<HTMLElement>(".cm-content, .markdown-view, .scroller[tabindex]") ?? [])].find((el) => el.offsetParent);
+  (drawn ?? root)?.focus({ preventScroll: true });
+}
+
+/** Another view takes the file's place at the user's word (`change`): when the one that goes had the
+ * keyboard (or it fell to the page's body), the new one takes it; a tree row keeps it. */
+function handKeyboard(change: () => void): void {
+  const root = viewerRoot.value;
+  const hadIt = !!root && root.contains(document.activeElement);
+  change();
+  void nextTick(() => {
+    if (!root || root.contains(document.activeElement)) return;
+    if (!hadIt && document.activeElement && document.activeElement !== document.body) return;
+    focusView();
+  });
 }
 
 /** A file just made in the tree: the keyboard goes into its text once the editor shows it. */
@@ -275,11 +297,12 @@ const editorShown = computed(
   () => !commit.value && ((writable.value && mode.value === "file" && (!previewing.value || splitting.value)) || (!!buffer.value?.dirty && !editable(view.value))),
 );
 
-/** The strip over the editor, when there is something to say: the disk moved on, a save didn't
+/** The strip over the file, when there is something to say: the disk moved on, a save didn't
  * write, the comparison is shown. */
 const notice = computed(() => {
   const b = buffer.value;
-  if (!b || !editorShown.value) return null;
+  // Beside its changes too: a save that wrote nothing must say so there.
+  if (!b || (!editorShown.value && !b.dirty)) return null;
   const gone = !!b.disk && "gone" in b.disk;
   const disk = !!b.disk && !gone;
   if (b.compare && disk) return { kind: "compare" as const, gone, disk };
@@ -293,20 +316,17 @@ const REFUSALS = { outside: "files.edit.refused.outside", name: "files.edit.refu
 
 function togglePreview(): void {
   if (!previewKind.value || previewTooLarge.value) return;
-  const root = viewerRoot.value;
-  const hadIt = !!root && root.contains(document.activeElement);
   const next = !previewing.value;
-  if (next) setMode("file");
-  previewPicked.value = next;
-  void api.setFilesPreview(next);
-  // The view that had the keyboard is gone: the new one takes it, so ⇧⌘V, ⌘F and ⌘P still reach
-  // the window (the keys fell to the page's body before).
-  // Only when the viewer had it (or it fell to the page): a tree row keeps it.
-  void nextTick(() => {
-    if (!root || root.contains(document.activeElement)) return;
-    if (!hadIt && document.activeElement && document.activeElement !== document.body) return;
-    (root.querySelector<HTMLElement>(".cm-content, .markdown-view, .scroller") ?? root).focus({ preventScroll: true });
+  handKeyboard(() => {
+    if (next) setMode("file");
+    previewPicked.value = next;
   });
+  void api.setFilesPreview(next);
+}
+
+/** The status bar's Diff pressed: the file's changes, or the file again. */
+function switchMode(next: "file" | "diff"): void {
+  handKeyboard(() => setMode(next));
 }
 
 /* ---------- a picture of the project's: drawn at once, no eye ---------- */
@@ -443,6 +463,7 @@ defineExpose({
   save,
   saveAll: () => void saveAll(dirtyFiles(props.files.path)),
   focusSoon,
+  focusView,
 });
 </script>
 
@@ -509,34 +530,34 @@ defineExpose({
         </button>
       </div>
 
+      <!-- What the disk did meanwhile, or why a save didn't write: over the text or its changes,
+           until answered. (The buffer is made by the editor below as it first shows the file.) -->
+      <div v-if="notice && buffer" :class="['strip', notice.kind]" :role="notice.kind === 'save' || notice.kind === 'error' ? 'alert' : 'status'">
+        <Icon :name="notice.kind === 'compare' ? 'diff' : notice.kind === 'changed' ? 'restart' : 'info'" :size="12" class="strip-ico" />
+        <span v-if="notice.kind === 'compare'" class="strip-text"><span class="minus">−</span> {{ t("files.edit.diskSide") }} <span class="strip-sep">·</span> <span class="plus">+</span> {{ t("files.edit.mineSide") }}</span>
+        <span v-else-if="notice.kind === 'changed'" class="strip-text"><b>{{ t(notice.gone ? "files.edit.gone" : "files.edit.changed") }}</b></span>
+        <span v-else-if="notice.kind === 'save'" class="strip-text"><b>{{ t("files.edit.notSaved") }}</b> {{ t(notice.gone ? "files.edit.whyGone" : "files.edit.whyChanged") }}</span>
+        <span v-else class="strip-text"><b>{{ t("files.edit.notSaved") }}</b> {{ buffer.error ? t(REFUSALS[buffer.error]) : "" }}</span>
+        <button v-if="notice.disk && notice.kind !== 'compare'" type="button" class="control strip-btn" data-h="btn" data-ghostbtn @click="handKeyboard(() => (buffer!.compare = true))"><Icon name="diff" :size="12" />{{ t("files.edit.compare") }}</button>
+        <button v-if="notice.disk && notice.kind !== 'error'" type="button" class="control strip-btn" data-h="btn" data-ghostbtn @click="stripDone(takeDisk(buffer))">{{ t("files.edit.takeDisk") }}</button>
+        <button v-if="notice.kind === 'save' || notice.kind === 'compare' || (notice.kind === 'changed' && notice.gone)" type="button" class="control strip-btn" data-h="btn" :data-primary="notice.kind === 'compare' ? '' : undefined" :data-tone="notice.kind === 'save' ? 'bad' : undefined" @click="stripDone(saveBuffer(files.path, buffer.file, true))">{{ t(notice.kind === "save" ? "files.edit.overwrite" : "files.edit.saveMine") }}</button>
+        <button
+          v-if="notice.kind !== 'save'"
+          type="button"
+          class="icon strip-x"
+          data-h="btn"
+          data-quiet
+          :aria-label="t(notice.kind === 'changed' ? 'files.edit.keepMine' : 'common.close')"
+          :title="t(notice.kind === 'changed' ? 'files.edit.keepMine' : 'common.close')"
+          @click="stripDone(notice.kind === 'compare' ? (buffer.compare = false) : notice.kind === 'error' ? (buffer.error = null) : keepMine(buffer))"
+        >
+          <Icon name="close" :size="11" />
+        </button>
+      </div>
       <CommitView v-if="commit" :key="commit" :files="files" :id="commit" />
-      <template v-else-if="editorShown">
-        <!-- What the disk did meanwhile, or why a save didn't write: over the text, until answered.
-             (The buffer is made by the editor below as it first shows the file.) -->
-        <div v-if="notice && buffer" :class="['strip', notice.kind]" :role="notice.kind === 'save' || notice.kind === 'error' ? 'alert' : 'status'">
-          <Icon :name="notice.kind === 'compare' ? 'diff' : notice.kind === 'changed' ? 'restart' : 'info'" :size="12" class="strip-ico" />
-          <span v-if="notice.kind === 'compare'" class="strip-text"><span class="minus">−</span> {{ t("files.edit.diskSide") }} <span class="strip-sep">·</span> <span class="plus">+</span> {{ t("files.edit.mineSide") }}</span>
-          <span v-else-if="notice.kind === 'changed'" class="strip-text"><b>{{ t(notice.gone ? "files.edit.gone" : "files.edit.changed") }}</b></span>
-          <span v-else-if="notice.kind === 'save'" class="strip-text"><b>{{ t("files.edit.notSaved") }}</b> {{ t(notice.gone ? "files.edit.whyGone" : "files.edit.whyChanged") }}</span>
-          <span v-else class="strip-text"><b>{{ t("files.edit.notSaved") }}</b> {{ buffer.error ? t(REFUSALS[buffer.error]) : "" }}</span>
-          <button v-if="notice.disk && notice.kind !== 'compare'" type="button" class="control strip-btn" data-h="btn" data-ghostbtn @click="buffer.compare = true"><Icon name="diff" :size="12" />{{ t("files.edit.compare") }}</button>
-          <button v-if="notice.disk && notice.kind !== 'error'" type="button" class="control strip-btn" data-h="btn" data-ghostbtn @click="stripDone(takeDisk(buffer))">{{ t("files.edit.takeDisk") }}</button>
-          <button v-if="notice.kind === 'save' || notice.kind === 'compare' || (notice.kind === 'changed' && notice.gone)" type="button" class="control strip-btn" data-h="btn" :data-primary="notice.kind === 'compare' ? '' : undefined" :data-tone="notice.kind === 'save' ? 'bad' : undefined" @click="stripDone(saveBuffer(files.path, buffer.file, true))">{{ t(notice.kind === "save" ? "files.edit.overwrite" : "files.edit.saveMine") }}</button>
-          <button
-            v-if="notice.kind !== 'save'"
-            type="button"
-            class="icon strip-x"
-            data-h="btn"
-            data-quiet
-            :aria-label="t(notice.kind === 'changed' ? 'files.edit.keepMine' : 'common.close')"
-            :title="t(notice.kind === 'changed' ? 'files.edit.keepMine' : 'common.close')"
-            @click="stripDone(notice.kind === 'compare' ? (buffer.compare = false) : notice.kind === 'error' ? (buffer.error = null) : keepMine(buffer))"
-          >
-            <Icon name="close" :size="11" />
-          </button>
-        </div>
+      <template v-else-if="editorShown || compared">
         <DiffView v-if="compared" :lines="compared" :palette="[]" :tokens="null" />
-        <div v-show="!compared" :class="['edit-area', { split: splitting }]">
+        <div v-if="editorShown" v-show="!compared" :class="['edit-area', { split: splitting }]">
           <CodeEditor ref="editor" :files="files" :file="active" :view="writable && view?.kind === 'text' ? view : null" :palette="palette" :tokens="tokens" :gutter="gutter" @line="pickLine" @text="liveText = $event" @top="editorTop = $event" />
           <MarkdownView v-if="splitting" :key="active" :files="files" :file="active" :text="previewText" :current="current" :follow="editorTop" class="beside" @line="pickLine" @opened="linkClicks.arm" />
         </div>
@@ -570,7 +591,7 @@ defineExpose({
           <button type="button" class="item cell" :title="t('files.edit.eol')" @click="setEol(buffer, buffer.eol === '\n' ? '\r\n' : '\n')">{{ buffer.eol === "\n" ? "LF" : "CRLF" }}</button>
           <span class="item">{{ buffer.bom ? "UTF-8 BOM" : "UTF-8" }}</span>
           <span class="item">{{ languageName }}</span>
-          <button v-if="diffLines && view?.kind === 'text'" type="button" data-h="btn" data-ghostbtn class="diff" :aria-label="t('files.view.diffCount', { added: counts.added, removed: counts.removed })" @click="setMode('diff')">
+          <button v-if="diffLines && view?.kind === 'text'" type="button" data-h="btn" data-ghostbtn class="diff" :aria-label="t('files.view.diffCount', { added: counts.added, removed: counts.removed })" @click="switchMode('diff')">
             <Icon name="diff" :size="12" />{{ t("files.view.diff") }}<span class="count"><span class="plus">+{{ counts.added }}</span> <span class="minus">−{{ counts.removed }}</span></span><span class="blocks" aria-hidden="true"><b v-for="k in 5" :key="k" :class="k <= addedBlocks ? 'a' : 'd'"></b></span>
           </button>
         </template>
@@ -595,7 +616,7 @@ defineExpose({
             :class="['diff', { on: mode === 'diff' }]"
             :aria-pressed="mode === 'diff'"
             :aria-label="t('files.view.diffCount', { added: counts.added, removed: counts.removed })"
-            @click="setMode(mode === 'diff' ? 'file' : 'diff')"
+            @click="switchMode(mode === 'diff' ? 'file' : 'diff')"
           >
             <Icon name="diff" :size="12" />{{ t("files.view.diff") }}<span class="count"><span class="plus">+{{ counts.added }}</span> <span class="minus">−{{ counts.removed }}</span></span><span class="blocks" aria-hidden="true"><b v-for="k in 5" :key="k" :class="k <= addedBlocks ? 'a' : 'd'"></b></span>
           </button>

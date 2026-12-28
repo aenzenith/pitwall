@@ -12,12 +12,13 @@ import { swapBox } from "./winMotion";
 /** Where the app's sidebar ends: a window first opens beside it. */
 export const SIDE = 232;
 
-/** A press in Pitwall outside its floating windows, which puts them away: not one in a window, on
- * the sidebar's entries (they bring a window up), on what opens and closes one by itself
- * (`data-files-toggle`, `data-canvases`) or where the app's own window is dragged. */
+/** A press in Pitwall outside its floating windows, which puts them away: not one in a window, in
+ * a dialog that stands over them (or on its backdrop, which closes it alone), on the sidebar's
+ * entries (they bring a window up), on what opens and closes one by itself (`data-files-toggle`,
+ * `data-canvases`) or where the app's own window is dragged. */
 export function outsidePress(event: PointerEvent): boolean {
   const target = event.button === 0 && event.target instanceof Element ? event.target : null;
-  if (!target || target.closest(".files-win, .canvas-win, .gchat-win, .files-nav, [data-files-toggle], [data-canvases]")) return false;
+  if (!target || target.closest(".files-win, .canvas-win, .gchat-win, dialog, .files-nav, [data-files-toggle], [data-canvases]")) return false;
   // A press that drags the app's window (a region's bare ground, not a control in it).
   return !target.closest("[data-tauri-drag-region]") || !!target.closest("button, input, select, textarea, a, [role='button'], [role='link']");
 }
@@ -103,5 +104,5 @@ export function useFloat(win: { maximized: boolean; rect: Rect | null }, root: R
   onMounted(() => addEventListener("resize", onResize));
   onBeforeUnmount(() => removeEventListener("resize", onResize));
 
-  return { rect, style, toggleMax, begin, move, end };
+  return { rect, frame, style, toggleMax, begin, move, end };
 }

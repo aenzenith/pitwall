@@ -13,7 +13,8 @@ import { isMac, isWindows } from "../../lib/platform";
  * Recycle Bin), from where it can be put back; its changes not saved, when it has some, go with
  * it. Esc, Cancel or a click outside keeps it. */
 const props = defineProps<{ files: ProjectFiles; path: string; dir: boolean; unsaved: Buffer[] }>();
-const emit = defineEmits<{ close: [] }>();
+/** `gone`: it went to the Trash, told before `close`. */
+const emit = defineEmits<{ close: []; gone: [] }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const backdrop = useBackdropClose(dialog);
@@ -33,8 +34,10 @@ async function confirm(): Promise<void> {
   failed.value = false;
   const done = await trash(props.files, props.path);
   busy.value = false;
-  if (done) dialog.value?.close();
-  else failed.value = true;
+  if (done) {
+    emit("gone");
+    dialog.value?.close();
+  } else failed.value = true;
 }
 </script>
 
@@ -65,6 +68,8 @@ async function confirm(): Promise<void> {
   max-width: calc(100vw - 32px);
   padding: 0;
   font-size: 13px;
+  /* The files' layer it stands in lets every press through, and a dialog takes that from it. */
+  pointer-events: auto;
 }
 
 .trash-dialog[open] {

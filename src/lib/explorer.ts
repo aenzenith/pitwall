@@ -3,7 +3,7 @@
 // this page's memory only, gone when the app quits; the core reads each thing when asked
 // (core/explorer.rs). What the editor holds of a changed file is lib/fileEdit's.
 
-import { reactive } from "vue";
+import { reactive, ref } from "vue";
 
 import { closeTabAsking, closeWindowAsking, dirtyFiles, dropBuffer, isDirty, syncBuffer } from "./fileEdit";
 import { language } from "./i18n";
@@ -71,6 +71,8 @@ export type ProjectFiles = {
   /** The tree's row with the keyboard, or the one last clicked. */
   focus: string | null;
   index: { files: string[]; dirs: string[]; partial: boolean } | "loading" | null;
+  /** The list may be behind the disk: read again as the search next needs it, shown meanwhile. */
+  indexOld: boolean;
   /** The search's switches, kept while the window lives. */
   searchOptions: SearchOptions;
   /** A line the search opened its file at, for the viewer to go to once the file is shown. */
@@ -187,6 +189,7 @@ export function projectFiles(path: string): ProjectFiles {
       opened: new Map(),
       focus: null,
       index: null,
+      indexOld: false,
       searchOptions: { case: false, word: false, regex: false },
       goto: null,
       diffOn: new Set(),
@@ -225,6 +228,20 @@ export function toggleFiles(path: string): void {
   else showFiles(path);
 }
 
+/** The window asked to take the keyboard, until it did (FilesWindow). */
+export const filesKeyboard = ref<string | null>(null);
+
+/** ⇧⌘E pressed at `target`: the window the keyboard is in goes; from anywhere else `path`'s comes
+ * up and takes the keyboard, or goes when it is the one in front. */
+export function filesKey(target: EventTarget | null, path: string | null): void {
+  const inside = target instanceof Element ? target.closest<HTMLElement>(".files-win")?.dataset.win : undefined;
+  const on = inside ?? path;
+  if (!on) return;
+  const goes = frontFiles()?.path === on;
+  toggleFiles(on);
+  if (!goes) filesKeyboard.value = on;
+}
+
 export function minimizeFiles(win: FilesWin): void {
   win.minimized = true;
 }
@@ -239,7 +256,12 @@ export function closeFiles(path: string): void {
 export function closeFilesNow(path: string): void {
   const win = filesWindowOf(path);
   if (!win) return;
+  // The window the keyboard was in goes (or it had fallen to the page's body, its tab closed): the
+  // one now in front takes it.
+  const at = document.activeElement;
+  const had = !at || at === document.body || at.closest<HTMLElement>(".files-win")?.dataset.win === path;
   win.open = false;
+  if (had) filesKeyboard.value = frontFiles()?.path ?? null;
   if (win.minimized) dropFiles(path);
   else window.setTimeout(() => dropFiles(path), 400);
 }
@@ -508,7 +530,7 @@ export async function refreshFiles(files: ProjectFiles): Promise<void> {
 function refreshShown(files: ProjectFiles): void {
   for (const dir of files.expanded) void loadFolder(files, dir);
   for (const file of files.tabs) if (!file.startsWith(COMMIT_TAB)) void readFile(files, file);
-  if (files.index && files.index !== "loading") files.index = null;
+  if (files.index) files.indexOld = true;
   if (files.history) void loadHistory(files);
 }
 
@@ -586,9 +608,12 @@ export async function pickCommitFile(files: ProjectFiles, id: string, path: stri
 }
 
 export async function loadIndex(files: ProjectFiles): Promise<void> {
-  if (files.index) return;
-  files.index = "loading";
-  files.index = (await api.explorerFiles(files.path).catch(() => null)) ?? { files: [], dirs: [], partial: false };
+  if (files.index && !files.indexOld) return;
+  files.indexOld = false;
+  const was = files.index;
+  files.index ??= "loading";
+  const read = await api.explorerFiles(files.path).catch(() => null);
+  files.index = read ?? (was && was !== "loading" ? was : { files: [], dirs: [], partial: false });
 }
 
 /** The search's words as the page finds them in a file (⌘F's bar), as the core does: taken as

@@ -6,7 +6,7 @@ import Icon from "../../components/Icon.vue";
 import { agentsFor } from "../../lib/agents";
 import { inDelta } from "../../lib/assistant";
 import { clock } from "../../lib/day";
-import { showFiles, toggleFiles } from "../../lib/explorer";
+import { filesKey, showFiles } from "../../lib/explorer";
 import { codeOf, runCall, seeGreen } from "../../lib/checkpoint";
 import { lapNewIn } from "../../lib/laps";
 import { join, live, nearMeeting } from "../../lib/meetings";
@@ -1065,13 +1065,14 @@ function stackKey(event: KeyboardEvent): boolean {
 function onFilesKey(event: KeyboardEvent): void {
   if (!(isMac ? event.metaKey : event.ctrlKey) || !event.shiftKey || event.altKey || event.code !== "KeyE") return;
   const path = keyRow.value >= 0 || menu.value ? stackPath.value : look.focus;
-  // The projects folder has no Files window: the window's own keys go on.
+  // The projects folder has no Files window: the window's own keys go on; so they do in a Files
+  // window, for the one the keyboard is in.
   if (!path || lanes.value.find((lane) => lane.path === path)?.root || panelTyping.value || document.querySelector("dialog[open]")) return;
   const target = event.target instanceof HTMLElement ? event.target : null;
-  if (target?.closest("input, textarea, select, [contenteditable], .term-panel")) return;
+  if (target?.closest("input, textarea, select, [contenteditable], .term-panel, .files-win")) return;
   event.preventDefault();
   event.stopImmediatePropagation();
-  if (!event.repeat) toggleFiles(path);
+  if (!event.repeat) filesKey(target, path);
 }
 
 /** The icons' strokes as points on their 24-unit box, from the app's own icons rendered out of

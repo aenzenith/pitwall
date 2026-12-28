@@ -440,20 +440,17 @@ function mapDown(event: PointerEvent): void {
 
 let resize: ResizeObserver | null = null;
 
-function keys(): void {
-  editorKeys.save = () => void (buffer && saveBuffer(buffer.project, buffer.file));
-  editorKeys.saveAll = () => void saveAll(dirtyFiles(props.files.path));
-  editorKeys.find = () => openFind(false);
-  editorKeys.replace = () => openFind(true);
-  editorKeys.goto = openGoto;
-}
-
 onMounted(() => {
   if (!host.value) return;
   view = new EditorView({ parent: host.value, dispatchTransactions: onTransactions });
   view.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
-  view.contentDOM.addEventListener("focus", keys);
-  keys();
+  editorKeys.set(view, {
+    save: () => void (buffer && saveBuffer(buffer.project, buffer.file)),
+    saveAll: () => void saveAll(dirtyFiles(props.files.path)),
+    find: () => openFind(false),
+    replace: () => openFind(true),
+    goto: openGoto,
+  });
   show(props.file);
   resize = new ResizeObserver(() => drawMap());
   if (map.value) resize.observe(map.value);

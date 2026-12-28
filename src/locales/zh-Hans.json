@@ -3100,6 +3100,7 @@
   "scm.commitFiles": {
     "other": "{count} 个文件"
   },
+  "scm.noLines": "没有可显示的行。该文件可能不是文本，或者只改了名字。",
   "accounts.main": "主账户",
   "accounts.title": "账户",
   "accounts.chip": "账户 · 正在使用：{name}",
