@@ -10,7 +10,7 @@ import { computed } from "vue";
 
 import { modelName, moneyText, percentText, readClock } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
-import type { SpendToday, UsageExtra, UsageWindow } from "../../lib/types";
+import type { Agent, SpendToday, UsageExtra, UsageWindow } from "../../lib/types";
 import AlertChip from "./AlertChip.vue";
 import LimitList from "./LimitList.vue";
 
@@ -18,11 +18,11 @@ import LimitList from "./LimitList.vue";
  * Under the cluster, on the page's lower ground below a line, one muted line: Extra Usage, the used
  * limits without a dial (with a button that lists them), today's top model; and the 90 %
  * notification chip across from them. `rest`: the used limits
- * without a dial; `extraOnGauge`: Extra Usage has one. `lastRead`: Codex's (whose limits are as
+ * without a dial, of `agent`; `extraOnGauge`: Extra Usage has one. `lastRead`: Codex's (whose limits are as
  * fresh as its last request), first on the line in place of Extra Usage: when they were read, and
  * on a plan ChatGPT shares (`chatGpt`), that its use shows only with Codex's next request.
  */
-const props = defineProps<{ rest: UsageWindow[]; extra: UsageExtra | null; extraOnGauge: boolean; today: SpendToday | null; limits: boolean; stale: boolean; lastRead?: { at: number; now: number; chatGpt: boolean } | null }>();
+const props = defineProps<{ agent: Agent; rest: UsageWindow[]; extra: UsageExtra | null; extraOnGauge: boolean; today: SpendToday | null; limits: boolean; stale: boolean; lastRead?: { at: number; now: number; chatGpt: boolean } | null }>();
 
 const LIST_ID = "fuel-limits";
 
@@ -79,7 +79,7 @@ const lastReadText = computed(() => (props.lastRead ? t("fuel.foot.lastRead.code
       </p>
       <AlertChip v-if="limits" />
     </div>
-    <LimitList v-if="shown && canList" :id="LIST_ID" :windows="rest" :extra="listedExtra" :stale="stale" />
+    <LimitList v-if="shown && canList" :id="LIST_ID" :agent="agent" :windows="rest" :extra="listedExtra" :stale="stale" />
   </div>
 </template>
 

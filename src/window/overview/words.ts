@@ -22,10 +22,11 @@ export function dayOf(at: number, now = Date.now()): string | null {
   return new Date(at).toLocaleDateString(language.value, { weekday: "short" });
 }
 
-/** The words a sentence that names a moment takes (lib/start: `timeParams`), its clock with its day
- * when it isn't today. */
-export function momentParams(at: number, now = Date.now()): { time: string; at: string; las: string } {
-  return { ...timeParams(at, language.value), time: moment(at, now) };
+/** A sentence that names a moment (lib/start: `timeParams`): `key` for one today, `dayKey` for one of
+ * another day, whose name some languages hang words of its own on ("am Fr um 00:15"). */
+export function sayMoment(key: Key, dayKey: Key, at: number, now = Date.now(), params: Record<string, string | number> = {}): string {
+  const day = dayOf(at, now);
+  return day ? t(dayKey, { ...params, ...timeParams(at, language.value), day }) : t(key, { ...params, ...timeParams(at, language.value) });
 }
 
 const tenths = new Map<string, Intl.NumberFormat>();

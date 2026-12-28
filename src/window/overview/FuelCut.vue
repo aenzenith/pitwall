@@ -17,7 +17,7 @@ import { language, t } from "../../lib/i18n";
 import type { AgentFuel } from "../../lib/overview";
 import { api, fuel as reading, now, panelPlace, sessions, snapshot } from "../../lib/store";
 import type { ClaudeAccount, CutView } from "../../lib/types";
-import { momentParams } from "./words";
+import { sayMoment } from "./words";
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps<{
@@ -142,7 +142,7 @@ function ways(list: CutView[]): ContextEntry[] {
           key: "refill",
           label: t("overview.fuel.atRefill"),
           icon: "clock",
-          hint: at === null ? t("core.start.noRefill") : t("overview.fuel.atRefillHint", momentParams(at, now.value)),
+          hint: at === null ? t("core.start.noRefill") : sayMoment("overview.fuel.atRefillHint", "overview.fuel.atRefillHintDay", at, now.value),
           enabled: list.length > 0 && at !== null,
           run: () => void run(() => api.continueAtRefill(ids(list))),
         },
@@ -212,13 +212,13 @@ function letGo(): void {
       <AgentMark v-if="marked && !loose.length" class="mk" :agent="fuel.agent" :size="12" />
       <span v-if="error && !loose.length" class="cw bad" :title="error">{{ error }}</span>
       <component :is="ownMoves ? 'button' : 'span'" ref="ownButton" :type="ownMoves ? 'button' : undefined" class="due num" :data-h="ownMoves ? 'btn' : undefined" :data-quiet="ownMoves ? '' : undefined" :disabled="(ownMoves && busy) || undefined" :aria-haspopup="ownMoves ? 'menu' : undefined" :title="t('overview.fuel.own')" @click="ownMoves && openOwn()">
-        <Icon name="clock" :size="11" /><span>{{ ownAt === null || ownAt <= now ? t("overview.fuel.continuing") : t("overview.fuel.dueAt", { ...momentParams(ownAt, now), count: own.length }) }}</span><Icon v-if="ownMoves" name="chevron-down" :size="10" />
+        <Icon name="clock" :size="11" /><span>{{ ownAt === null || ownAt <= now ? t("overview.fuel.continuing") : sayMoment("overview.fuel.dueAt", "overview.fuel.dueAtDay", ownAt, now, { count: own.length }) }}</span><Icon v-if="ownMoves" name="chevron-down" :size="10" />
       </component>
     </template>
     <template v-if="told.length && dueAt !== null">
       <AgentMark v-if="marked && !loose.length && !own.length" class="mk" :agent="fuel.agent" :size="12" />
       <button type="button" class="due num" data-h="btn" data-quiet :disabled="busy" :title="t('overview.fuel.letGo')" :aria-label="t('overview.fuel.letGo')" @click="letGo">
-        <Icon name="clock" :size="11" /><span>{{ dueAt <= now ? t("overview.fuel.continuing") : t("overview.fuel.dueAt", { ...momentParams(dueAt, now), count: told.length }) }}</span><Icon name="close" :size="9" />
+        <Icon name="clock" :size="11" /><span>{{ dueAt <= now ? t("overview.fuel.continuing") : sayMoment("overview.fuel.dueAt", "overview.fuel.dueAtDay", dueAt, now, { count: told.length }) }}</span><Icon name="close" :size="9" />
       </button>
     </template>
   </div>

@@ -40,7 +40,7 @@ import OverviewFuel from "./OverviewFuel.vue";
 import OverviewRadio from "./OverviewRadio.vue";
 import OverviewTower from "./OverviewTower.vue";
 import OverviewTray from "./OverviewTray.vue";
-import { around, length, momentParams } from "./words";
+import { around, length, sayMoment } from "./words";
 import { gchatFresh, gchatSettings } from "../../lib/gchat/store";
 import { mailSettings, mailSummary } from "../../lib/mail";
 
@@ -611,7 +611,7 @@ const ghostLine = computed(() => {
   const d = drag.value;
   if (!d) return "";
   if (d.target === "now") return t(agentKey("overview.drag.now", d.agent));
-  if (d.target === "refill" && d.refill !== null) return t(agentKey("overview.drag.refill", d.agent), momentParams(d.refill, now.value));
+  if (d.target === "refill" && d.refill !== null) return sayMoment(agentKey("overview.drag.refill", d.agent), agentKey("overview.drag.refillDay", d.agent), d.refill, now.value);
   const lane = lanes.value.find((each) => each.path === d.card.path);
   return lane ? t("overview.drag.to", { name: lane.name }) : "";
 });

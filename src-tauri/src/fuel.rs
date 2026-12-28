@@ -836,9 +836,18 @@ impl Fuel {
 
             let used = window.used.round().min(100.0) as u32;
             let title = t!(&agent_key(agent, if window.id == "five_hour" { "fuel.alert.session" } else { "fuel.alert.week" }), used = used);
+            // A week refills days from now: its hour alone would be read as today's.
+            let day = window.resets_at.filter(|_| window.id != "five_hour").and_then(|at| crate::clock::weekday_after(at, now)).map(|day| t!(&format!("fuel.alert.day.{day}")));
             let body = match (window.resets_at, &account) {
-                (Some(at), Some(account)) => t!("fuel.alert.refillsOf", account = account, time = crate::clock::clock(at)),
-                (Some(at), None) => t!("fuel.alert.refills", time = crate::clock::clock(at)),
+                (Some(at), account) => {
+                    let time = crate::clock::clock(at);
+                    match (day, account) {
+                        (Some(day), Some(account)) => t!("fuel.alert.refillsDayOf", account = account, day = day, time = time),
+                        (Some(day), None) => t!("fuel.alert.refillsDay", day = day, time = time),
+                        (None, Some(account)) => t!("fuel.alert.refillsOf", account = account, time = time),
+                        (None, None) => t!("fuel.alert.refills", time = time),
+                    }
+                }
                 (None, Some(account)) => account.clone(),
                 (None, None) => String::new(),
             };

@@ -3,10 +3,11 @@ import { computed } from "vue";
 
 import { dayClockText, isLow, left, moneyText, percentText, windowName } from "../../lib/fuel";
 import { language, t } from "../../lib/i18n";
-import type { UsageExtra, UsageWindow } from "../../lib/types";
+import type { Agent, UsageExtra, UsageWindow } from "../../lib/types";
 
-/** The limits the cluster has no dial for, then Extra Usage: a bar of what is left, and when it refills. */
-const props = defineProps<{ id: string; windows: UsageWindow[]; extra: UsageExtra | null; stale: boolean }>();
+/** The limits the cluster has no dial for, then Extra Usage: a bar of what is left, and when it refills.
+ * `agent`: whose they are, in its tone as the cluster is. */
+const props = defineProps<{ id: string; agent: Agent; windows: UsageWindow[]; extra: UsageExtra | null; stale: boolean }>();
 
 type Row = { id: string; name: string; bar: number | null; low: boolean; amount: string; note: string; off: boolean };
 
@@ -50,7 +51,7 @@ const rows = computed<Row[]>(() => {
     <li v-for="row in rows" :key="row.id" class="row">
       <span class="name" :title="row.name">{{ row.name }}</span>
       <span class="bar" aria-hidden="true">
-        <i v-if="row.bar !== null" class="level" data-h="bar" data-max="100" data-seg="16" :data-v="Math.round(row.bar)" :data-tone="stale ? 'idle' : row.low ? 'bad' : 'claude'"></i>
+        <i v-if="row.bar !== null" class="level" data-h="bar" data-max="100" data-seg="16" :data-v="Math.round(row.bar)" :data-tone="stale ? 'idle' : row.low ? 'bad' : agent"></i>
       </span>
       <span :class="['amount', { low: row.low, off: row.off }]">{{ row.amount }}</span>
       <span class="note">{{ row.note }}</span>

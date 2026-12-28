@@ -9,7 +9,7 @@ import { cockpit, ghostOf } from "../../lib/night/cockpit";
 import { fuels, lanes, shownFuels, type AgentFuel } from "../../lib/overview";
 import { now, snapshot } from "../../lib/store";
 import FuelCut from "./FuelCut.vue";
-import { cut, length, moment, momentParams } from "./words";
+import { cut, length, moment, sayMoment } from "./words";
 
 /**
  * The fuel (Yakıt): each agent that is on and shown here (Settings › Agents), what is left of the limit that leads (its 5-hour
@@ -64,7 +64,7 @@ function refillLine(fuel: AgentFuel): string {
 
 function lastsLine(fuel: AgentFuel): string {
   if (fuel.empty) return t("overview.fuel.empty");
-  if (fuel.dry !== null && (fuel.refill === null || fuel.dry < fuel.refill)) return t("overview.fuel.dry", momentParams(fuel.dry, now.value));
+  if (fuel.dry !== null && (fuel.refill === null || fuel.dry < fuel.refill)) return sayMoment("overview.fuel.dry", "overview.fuel.dryDay", fuel.dry, now.value);
   return fuel.refill === null ? "" : t("overview.fuel.lasts");
 }
 
@@ -92,10 +92,9 @@ function ghostTitle(fuel: AgentFuel): string {
  * it runs dry before it. None without a pace, nor once it is empty. */
 function paceTitle(fuel: AgentFuel): string {
   if (fuel.empty || fuel.refill === null) return "";
-  const at = momentParams(fuel.refill, now.value);
-  if (fuel.dry !== null && fuel.dry < fuel.refill) return t("overview.fuel.paceShort", at);
+  if (fuel.dry !== null && fuel.dry < fuel.refill) return sayMoment("overview.fuel.paceShort", "overview.fuel.paceShortDay", fuel.refill, now.value);
   const ghost = ghostOf(fuel, now.value);
-  return ghost === null || ghost < 0 ? "" : t("overview.fuel.pace", { ...at, share: percentText(ghost, language.value) });
+  return ghost === null || ghost < 0 ? "" : sayMoment("overview.fuel.pace", "overview.fuel.paceDay", fuel.refill, now.value, { share: percentText(ghost, language.value) });
 }
 
 /** The ghost needle for the kit's dial: where the share will stand at the refill at the pace so

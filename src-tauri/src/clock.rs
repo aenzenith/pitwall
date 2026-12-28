@@ -55,6 +55,13 @@ fn utc_date(ms: u64) -> String {
     at.format("%Y-%m-%d").to_string()
 }
 
+/// The local weekday of `at` (ms), 1 for Monday to 7 for Sunday; none when it falls on `now`'s day.
+pub fn weekday_after(at: i64, now: i64) -> Option<u32> {
+    let day = |ms: i64| Local.timestamp_millis_opt(ms).single().map(|time| time.date_naive());
+    let on = day(at)?;
+    (Some(on) != day(now)).then(|| on.weekday().number_from_monday())
+}
+
 /// `at` (ms) as the local wall-clock time, `16:40`.
 pub fn clock(at: i64) -> String {
     match Local.timestamp_millis_opt(at).single() {

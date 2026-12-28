@@ -525,6 +525,8 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
         v-if="(windows.length || today) && !unreadOnly"
         class="footer"
         data-foot
+        data-on-road="low"
+        :agent="agent"
         :rest="rest"
         :extra="windows.length ? extra : null"
         :extra-on-gauge="extraOnGauge"

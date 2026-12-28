@@ -8,7 +8,7 @@ import { t } from "../../lib/i18n";
 import { radio, type RadioItem } from "../../lib/overview";
 import { now } from "../../lib/store";
 import { answer, answersHere, restart, runHeld, skipHeld } from "./acts";
-import { momentParams, since } from "./words";
+import { sayMoment, since } from "./words";
 
 /**
  * The radio (Telsiz): what calls for you, in the order it is answered (lib/overview: `radioItems`):
@@ -35,7 +35,7 @@ function what(item: RadioItem): string {
 function line(item: RadioItem): string {
   if (item.kind === "asking") return t(agentKey("overview.radio.answer", item.agent.agent));
   if (item.kind === "finished") return t(agentKey("overview.radio.done", item.agent.agent));
-  if (item.kind === "crash") return item.at === null ? "" : t("overview.radio.down", momentParams(item.at, now.value));
+  if (item.kind === "crash") return item.at === null ? "" : sayMoment("overview.radio.down", "overview.radio.downDay", item.at, now.value);
   if (item.kind === "review") return item.card.title;
   if (item.kind === "held") return item.command.name;
   return "";
