@@ -4080,6 +4080,9 @@
   "chat.plugins.failed": {
     "other": "{count} 个插件未能加载"
   },
+  "chat.earlierGone": {
+    "other": "还有 {count} 条更早的消息没有显示在这里。关闭聊天再重新打开即可查看。"
+  },
   "chatInput.field": "发给 Claude 的消息",
   "chatInput.field.codex": "发给 Codex 的消息",
   "chatInput.field.antigravity": "发给 Antigravity 的消息",
@@ -4105,7 +4108,7 @@
   "chatInput.shell": "Shell",
   "chatInput.shell.title": "以 ! 开头的行会在项目的 shell 中运行。",
   "chatInput.stash": "已暂存的草稿",
-  "chatInput.stash.title": "发送下一条消息后或按 Ctrl+S 即可恢复。",
+  "chatInput.stash.title": "发送下一条消息后或按 {key} 即可恢复。",
   "chatInput.model.title": "选择模型。",
   "chatInput.agent.title": "此对话使用的智能体",
   "chatInput.model.unknown": "模型",
@@ -4197,7 +4200,7 @@
   "chatInput.notice.tooLong": "消息最多 {max} 个字符；此消息会留在这里，直到缩短为止。",
   "chatInput.notice.terminalEmpty": "该终端暂时没有可附加的内容。",
   "chatInput.notice.terminalFailed": "无法读取该终端的内容。",
-  "chatInput.notice.stashed": "草稿已暂存，发送下一条消息后或按 Ctrl+S 即可恢复。",
+  "chatInput.notice.stashed": "草稿已暂存，发送下一条消息后或按 {key} 即可恢复。",
   "chatInput.notice.unstashed": "暂存的草稿已恢复。",
   "chatInput.notice.dirAdded": "Claude 现在也可以在 {dir} 中工作了。",
   "chatInput.notice.dirFailed": "无法添加该文件夹。",
@@ -4355,6 +4358,7 @@
   "chatDialog.context.cat.messages": "消息",
   "chatDialog.context.cat.buffer": "压缩预留",
   "chatDialog.context.cat.free": "空闲",
+  "chatDialog.context.unknown": "第一次回答之后才能看到上下文用了多少。",
   "chatDialog.done": "完成",
   "chatDialog.effort.auto": "自动",
   "chatDialog.effort.none": "无",

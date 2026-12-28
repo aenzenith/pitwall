@@ -4566,6 +4566,12 @@
     "many": "{count} плагинов не загрузились",
     "other": "{count} плагина не загрузились"
   },
+  "chat.earlierGone": {
+    "one": "Здесь не показано {count} более раннее сообщение. Закройте чат и откройте его снова, чтобы увидеть его.",
+    "few": "Здесь не показаны {count} более ранних сообщения. Закройте чат и откройте его снова, чтобы увидеть их.",
+    "many": "Здесь не показано {count} более ранних сообщений. Закройте чат и откройте его снова, чтобы увидеть их.",
+    "other": "Здесь не показано {count} более раннего сообщения. Закройте чат и откройте его снова, чтобы увидеть их."
+  },
   "chatInput.field": "Сообщение для Claude",
   "chatInput.field.codex": "Сообщение для Codex",
   "chatInput.field.antigravity": "Сообщение для Antigravity",
@@ -4591,7 +4597,7 @@
   "chatInput.shell": "Оболочка",
   "chatInput.shell.title": "Строка, которая начинается с !, выполняется в оболочке проекта.",
   "chatInput.stash": "Отложенный черновик",
-  "chatInput.stash.title": "Он вернётся после следующего сообщения или по Ctrl+S.",
+  "chatInput.stash.title": "Он вернётся после следующего сообщения или по {key}.",
   "chatInput.model.title": "Выберите модель.",
   "chatInput.agent.title": "С каким агентом говорит этот чат",
   "chatInput.model.unknown": "Модель",
@@ -4692,7 +4698,7 @@
   "chatInput.notice.tooLong": "Сообщение может быть не длиннее {max} символов; это останется здесь, пока не станет короче.",
   "chatInput.notice.terminalEmpty": "В этом терминале пока нечего добавить.",
   "chatInput.notice.terminalFailed": "Не удалось прочитать строки терминала.",
-  "chatInput.notice.stashed": "Черновик отложен; он вернётся после следующего сообщения или по Ctrl+S.",
+  "chatInput.notice.stashed": "Черновик отложен; он вернётся после следующего сообщения или по {key}.",
   "chatInput.notice.unstashed": "Отложенный черновик вернулся.",
   "chatInput.notice.dirAdded": "Теперь Claude может работать и в {dir}.",
   "chatInput.notice.dirFailed": "Не удалось добавить папку.",
@@ -4868,6 +4874,7 @@
   "chatDialog.context.cat.messages": "Сообщения",
   "chatDialog.context.cat.buffer": "Запас для сжатия",
   "chatDialog.context.cat.free": "Свободно",
+  "chatDialog.context.unknown": "Насколько заполнен контекст, станет видно после первого ответа.",
   "chatDialog.done": "Готово",
   "chatDialog.effort.auto": "Авто",
   "chatDialog.effort.none": "Нет",

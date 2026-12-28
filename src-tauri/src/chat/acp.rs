@@ -471,6 +471,9 @@ pub struct Shim {
     /// The turns the window was shown, whole, each as its frames (`keep`), and the one under way.
     #[serde(default)]
     kept: VecDeque<Vec<Value>>,
+    /// How many turns before those a window that comes back can't be given: it is told so (`back`).
+    #[serde(default)]
+    unkept: usize,
     #[serde(default)]
     going: Vec<Value>,
     /// How big that turn's frames are: past `KEPT_BYTES` none of them is kept.
@@ -531,6 +534,7 @@ impl Shim {
             state: "idle".into(),
             seq: 0,
             kept: VecDeque::new(),
+            unkept: 0,
             going: Vec::new(),
             going_bytes: 0,
         }
@@ -588,9 +592,9 @@ impl Shim {
             out.push(stream(json!({ "type": "message_stop" })));
         }
         // The turns it was shown come first, the one under way with its calls drawn so far.
-        if self.setup.history && (!self.kept.is_empty() || !self.going.is_empty()) {
+        if self.setup.history && (!self.kept.is_empty() || !self.going.is_empty() || self.unkept > 0) {
             let frames: Vec<Value> = self.kept.iter().flatten().chain(&self.going).cloned().collect();
-            out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": null })));
+            out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": null, "gone": self.unkept })));
             if !self.going.is_empty() {
                 self.waiting(&mut out);
                 return out;
@@ -656,7 +660,11 @@ impl Shim {
     /// A turn kept: the last `HISTORY_TURNS` are, as many of them as `KEPT_BYTES` hold (a turn
     /// bigger than that alone is not).
     fn kept_turn(&mut self, turn: Vec<Value>) {
-        if turn.is_empty() || size_of(&turn) > KEPT_BYTES {
+        if turn.is_empty() {
+            return;
+        }
+        if size_of(&turn) > KEPT_BYTES {
+            self.unkept += 1;
             return;
         }
         self.kept.push_back(turn);
@@ -666,6 +674,7 @@ impl Shim {
                 break;
             };
             bytes -= size_of(&gone);
+            self.unkept += 1;
         }
     }
 
@@ -1177,8 +1186,8 @@ impl Shim {
     }
 
     /// A turn with `messages`, one prompt of their blocks, each echoed as the agent took it: of
-    /// those waiting, as many as one line to the holder takes (`PROMPT_BYTES`), the first always;
-    /// the rest wait for the next turn.
+    /// those waiting, as many as one line to the holder takes (`PROMPT_BYTES`), the first always, and
+    /// a command of the agent's (`/compact`) alone; the rest wait for the next turn.
     fn start(&mut self, mut messages: Vec<Message>, out: &mut Vec<Out>) {
         let Some(session) = self.session.clone() else {
             self.later.extend(messages);
@@ -1188,11 +1197,14 @@ impl Shim {
         let mut bytes = 0;
         for message in &messages {
             let more = message_size(message);
-            if taken > 0 && bytes + more > PROMPT_BYTES {
+            if taken > 0 && (is_command(message) || bytes + more > PROMPT_BYTES) {
                 break;
             }
             bytes += more;
             taken += 1;
+            if is_command(message) {
+                break;
+            }
         }
         for message in messages.split_off(taken).into_iter().rev() {
             self.later.push_front(message);
@@ -1651,6 +1663,7 @@ impl Shim {
             let gone = self.past.older_gone;
             out.push(Out::Core(json!({ "type": "pitwall", "kind": "history", "frames": frames, "older": older_of(gone, gone + self.past.older.len()) })));
         }
+        self.unkept += self.past.older_gone + self.past.older.len();
         // Kept for a window that comes back, whichever process showed them.
         for turn in past {
             self.kept_turn(turn);
@@ -2188,6 +2201,11 @@ pub(super) fn sent_size(snapshot: &Value) -> usize {
     serde_json::to_vec(snapshot).map_or(usize::MAX, |bytes| bytes.len() + bytes.iter().filter(|byte| matches!(byte, b'"' | b'\\')).count())
 }
 
+/// Whether `message` is a command the agent runs itself (`/compact`): it stands first in it.
+fn is_command(message: &Message) -> bool {
+    message.blocks.iter().find_map(|block| block.get("text").and_then(Value::as_str)).is_some_and(|text| text.starts_with('/'))
+}
+
 /// How big a message's blocks are in a prompt's line.
 fn message_size(message: &Message) -> usize {
     message.blocks.iter().map(|block| block.to_string().len() + 1).sum()
@@ -2198,6 +2216,9 @@ fn message_size(message: &Message) -> usize {
 /// place, its change and output unshown).
 fn shed(snapshot: &mut Value) {
     if let Some(fields) = snapshot.as_object_mut() {
+        let count = |key: &str| fields.get(key).and_then(Value::as_array).map_or(0, Vec::len) as u64;
+        let unkept = fields.get("unkept").and_then(Value::as_u64).unwrap_or(0) + count("kept");
+        fields.insert("unkept".into(), json!(unkept));
         fields.insert("kept".into(), json!([]));
         fields.insert("going".into(), json!([]));
         if let Some(past) = fields.get_mut("past").and_then(Value::as_object_mut) {

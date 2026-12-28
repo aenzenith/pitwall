@@ -4080,6 +4080,9 @@
   "chat.plugins.failed": {
     "other": "{count} 個のプラグインを読み込めませんでした"
   },
+  "chat.earlierGone": {
+    "other": "以前のメッセージ {count} 件はここに表示されていません。チャットを閉じて開き直すと表示されます。"
+  },
   "chatInput.field": "Claude へのメッセージ",
   "chatInput.field.codex": "Codex へのメッセージ",
   "chatInput.field.antigravity": "Antigravity へのメッセージ",
@@ -4105,7 +4108,7 @@
   "chatInput.shell": "シェル",
   "chatInput.shell.title": "! で始まる行はプロジェクトのシェルで実行されます。",
   "chatInput.stash": "退避中の下書き",
-  "chatInput.stash.title": "次のメッセージを送った後か、Ctrl+S で戻ります。",
+  "chatInput.stash.title": "次のメッセージを送った後か、{key} で戻ります。",
   "chatInput.model.title": "モデルを選びます。",
   "chatInput.agent.title": "このチャットで話すエージェント",
   "chatInput.model.unknown": "モデル",
@@ -4197,7 +4200,7 @@
   "chatInput.notice.tooLong": "メッセージは {max} 文字までです。短くするまでここに残ります。",
   "chatInput.notice.terminalEmpty": "このターミナルにはまだ添付できる内容がありません。",
   "chatInput.notice.terminalFailed": "ターミナルの行を読み取れませんでした。",
-  "chatInput.notice.stashed": "下書きを退避しました。次のメッセージを送った後か、Ctrl+S で戻ります。",
+  "chatInput.notice.stashed": "下書きを退避しました。次のメッセージを送った後か、{key} で戻ります。",
   "chatInput.notice.unstashed": "退避していた下書きを戻しました。",
   "chatInput.notice.dirAdded": "Claude は {dir} でも作業できるようになりました。",
   "chatInput.notice.dirFailed": "フォルダを追加できませんでした。",
@@ -4355,6 +4358,7 @@
   "chatDialog.context.cat.messages": "メッセージ",
   "chatDialog.context.cat.buffer": "圧縮用の予備",
   "chatDialog.context.cat.free": "空き",
+  "chatDialog.context.unknown": "コンテキストの使用量は、最初の回答のあとに分かります。",
   "chatDialog.done": "完了",
   "chatDialog.effort.auto": "自動",
   "chatDialog.effort.none": "なし",

@@ -4242,6 +4242,10 @@
     "one": "{count} Plugin wurde nicht geladen",
     "other": "{count} Plugins wurden nicht geladen"
   },
+  "chat.earlierGone": {
+    "one": "{count} ältere Nachricht fehlt hier. Schließ den Chat und öffne ihn wieder, um sie zu sehen.",
+    "other": "{count} ältere Nachrichten fehlen hier. Schließ den Chat und öffne ihn wieder, um sie zu sehen."
+  },
   "chatInput.field": "Nachricht an Claude",
   "chatInput.field.codex": "Nachricht an Codex",
   "chatInput.field.antigravity": "Nachricht an Antigravity",
@@ -4267,7 +4271,7 @@
   "chatInput.shell": "Shell",
   "chatInput.shell.title": "Eine Zeile, die mit ! beginnt, läuft in der Shell des Projekts.",
   "chatInput.stash": "Beiseitegelegter Entwurf",
-  "chatInput.stash.title": "Er kommt nach der nächsten Nachricht oder mit Ctrl+S zurück.",
+  "chatInput.stash.title": "Er kommt nach der nächsten Nachricht oder mit {key} zurück.",
   "chatInput.model.title": "Wähle das Modell.",
   "chatInput.agent.title": "Mit welchem Agenten dieser Chat spricht",
   "chatInput.model.unknown": "Modell",
@@ -4362,7 +4366,7 @@
   "chatInput.notice.tooLong": "Eine Nachricht darf höchstens {max} Zeichen haben; diese bleibt hier, bis sie kürzer ist.",
   "chatInput.notice.terminalEmpty": "Dieses Terminal hat noch nichts zum Anhängen.",
   "chatInput.notice.terminalFailed": "Die Zeilen des Terminals konnten nicht gelesen werden.",
-  "chatInput.notice.stashed": "Der Entwurf wurde beiseitegelegt; er kommt nach der nächsten Nachricht oder mit Ctrl+S zurück.",
+  "chatInput.notice.stashed": "Der Entwurf wurde beiseitegelegt; er kommt nach der nächsten Nachricht oder mit {key} zurück.",
   "chatInput.notice.unstashed": "Der beiseitegelegte Entwurf ist wieder da.",
   "chatInput.notice.dirAdded": "Claude kann jetzt auch in {dir} arbeiten.",
   "chatInput.notice.dirFailed": "Der Ordner konnte nicht hinzugefügt werden.",
@@ -4525,6 +4529,7 @@
   "chatDialog.context.cat.messages": "Nachrichten",
   "chatDialog.context.cat.buffer": "Reserve fürs Verdichten",
   "chatDialog.context.cat.free": "Frei",
+  "chatDialog.context.unknown": "Wie voll der Kontext ist, zeigt sich nach der ersten Antwort.",
   "chatDialog.done": "Fertig",
   "chatDialog.effort.auto": "Auto",
   "chatDialog.effort.none": "Keine",

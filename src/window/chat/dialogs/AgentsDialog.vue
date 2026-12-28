@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import Icon from "../../../components/Icon.vue";
 import Spinner from "../../../components/Spinner.vue";
 import { t } from "../../../lib/i18n";
+import { peekChat } from "../../../lib/chat/store";
 import type { ChatAgentInfo } from "../../../lib/chat/wire";
 import DialogFrame from "./DialogFrame.vue";
 import NotAnswered from "./NotAnswered.vue";
@@ -13,7 +14,7 @@ import { modelName, projectName, send, useListNav, type DialogProps } from "./sh
  * Agents: the agents Claude Code lists for the session (`initialize.agents`), each with what it
  * is for and the model it runs; a pick makes it this chat's main agent
  * (`apply_flag_settings {agent}`) and closes. The CLI says which one is in use nowhere, so only
- * the one picked here is checked.
+ * the one picked in this chat (`ChatModel::agent`) is checked.
  */
 const props = defineProps<DialogProps>();
 const emit = defineEmits<{ close: [] }>();
@@ -22,7 +23,7 @@ const frame = ref<InstanceType<typeof DialogFrame> | null>(null);
 const listEl = ref<HTMLElement | null>(null);
 
 const agents = computed(() => (props.info?.agents ?? []).filter((agent) => typeof agent.name === "string"));
-const chosen = ref<string | null>(null);
+const chosen = computed(() => peekChat(props.id)?.agent ?? null);
 const busy = ref<string | null>(null);
 const error = ref<string | null>(null);
 
@@ -37,7 +38,6 @@ async function pick(agent: ChatAgentInfo): Promise<void> {
   error.value = await send(props.id, { kind: "setAgent", agent: agent.name });
   busy.value = null;
   if (error.value) return;
-  chosen.value = agent.name;
   frame.value?.close();
 }
 

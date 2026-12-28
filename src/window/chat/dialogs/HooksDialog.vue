@@ -113,7 +113,7 @@ const rowId = (i: number) => `chat-hook-${props.id}-${i}`;
                 toggle(hook);
               "
             >
-              <span v-if="hook.matcher" class="tag mono" :title="reveal(hook.matcher)">{{ reveal(hook.matcher) }}</span>
+              <span v-if="hook.matcher" class="tag mono matcher" :title="reveal(hook.matcher)"><span>{{ reveal(hook.matcher) }}</span></span>
               <span class="text">
                 <span class="name">{{ reveal(hook.displayText || hook.commandText || "") }}</span>
                 <span class="desc one">{{ where(hook) }}</span>
@@ -171,6 +171,18 @@ const rowId = (i: number) => `chat-hook-${props.id}-${i}`;
   font-size: 12px;
   color: var(--text-subtle);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A long matcher is cut (its title says it whole) and leaves the command its room. */
+.matcher {
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 34%;
+}
+
+.matcher > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }

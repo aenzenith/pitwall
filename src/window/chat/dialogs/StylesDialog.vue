@@ -26,8 +26,7 @@ const frame = ref<InstanceType<typeof DialogFrame> | null>(null);
 const listEl = ref<HTMLElement | null>(null);
 
 const styles = computed(() => props.info?.outputStyles ?? []);
-const chosen = ref<string | null>(null);
-const current = computed(() => chosen.value ?? props.info?.outputStyle ?? "default");
+const current = computed(() => props.info?.outputStyle ?? "default");
 
 const label = (style: string) => (style === "default" ? t("chatDialog.styles.default") : style);
 const note = (style: string) => {
@@ -45,7 +44,6 @@ async function pick(style: string): Promise<void> {
   error.value = await send(props.id, { kind: "setStyle", style });
   busy.value = null;
   if (error.value) return;
-  chosen.value = style;
   frame.value?.close();
 }
 

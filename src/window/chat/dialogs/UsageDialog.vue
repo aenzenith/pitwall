@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from "vue";
 
 import Spinner from "../../../components/Spinner.vue";
-import { t } from "../../../lib/i18n";
+import { moneyText } from "../../../lib/fuel";
+import { language, t } from "../../../lib/i18n";
 import DialogFrame from "./DialogFrame.vue";
 import NotAnswered from "./NotAnswered.vue";
 import { projectName, share, useAsk, when, type DialogProps } from "./shared";
@@ -98,8 +99,7 @@ const totals = computed(() => {
   if (text) return text;
   const session = usage.value.value?.session;
   if (!session || typeof session.total_cost_usd !== "number") return "";
-  const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(session.total_cost_usd);
-  return t("chatDialog.usage.totals", { cost: dollars, added: session.total_lines_added ?? 0, removed: session.total_lines_removed ?? 0 });
+  return t("chatDialog.usage.totals", { cost: moneyText(session.total_cost_usd, "USD", language.value), added: session.total_lines_added ?? 0, removed: session.total_lines_removed ?? 0 });
 });
 
 const loading = computed(() => (usage.busy.value || cost.busy.value) && !usage.value.value && !cost.value.value);

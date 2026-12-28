@@ -1928,7 +1928,9 @@ impl Core {
             }
         }
         for control in kept.iter().filter(|control| lasting(control)) {
-            ask(control);
+            if let (true, ChatControl::SetStyle { style }) = (ask(control), control) {
+                info.output_style = Some(style.clone());
+            }
         }
         info.version = info.version.take().or(was.version);
         info.model = info.model.take().or(was.model);
@@ -2762,6 +2764,10 @@ impl Core {
                     }
                     ChatControl::McpToggle { .. } => shared.pinned = true,
                     control if lasting(control) => {
+                        // The style is told again only at the next turn: until then the window goes by this.
+                        if let (Some(info), ChatControl::SetStyle { style }) = (shared.info.as_mut(), control) {
+                            info.output_style = Some(style.clone());
+                        }
                         shared.kept.retain(|kept| std::mem::discriminant(kept) != std::mem::discriminant(control));
                         shared.kept.push(control.clone());
                     }

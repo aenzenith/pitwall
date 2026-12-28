@@ -83,7 +83,7 @@ onBeforeUnmount(() => window.clearTimeout(copiedTimer));
 
     <template #foot>
       <template v-if="saved === null">
-        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="!text.trim() || saving" @click="frame?.close()">{{ t("common.cancel") }}</button>
+        <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="saving" @click="frame?.close()">{{ t("common.cancel") }}</button>
         <button type="button" data-h="btn" data-ghostbtn class="control" :disabled="!text.trim() || saving" @click="copy">
           <!-- Both words hold their room: the button keeps its width when it says it copied. -->
           <span class="stack">

@@ -799,7 +799,7 @@ function stashToggle(): void {
     kept.attachments = [];
     kept.mentions = [];
     setFieldText("");
-    say(t("chatInput.notice.stashed"));
+    say(t("chatInput.notice.stashed", { key: keys("Ctrl+KeyS") }));
   } else if (kept.stash) {
     const stash = kept.stash;
     kept.stash = null;
@@ -1693,7 +1693,7 @@ onBeforeUnmount(() => {
           <TransitionGroup tag="div" name="chipf" class="atts" @before-leave="pinChip">
             <!-- Each as a small chip (the user's word, 14 Nov, from the VS Code extension's): an image's
                  thumbnail or the kind's icon, its name, and what it holds fainter beside it; × on hover. -->
-            <span v-if="draft.stash" key="stash" data-h="btn" data-ghostbtn class="chip faint" :title="t('chatInput.stash.title')">
+            <span v-if="draft.stash" key="stash" data-h="btn" data-ghostbtn class="chip faint" :title="t('chatInput.stash.title', { key: keys('Ctrl+KeyS') })">
               <Icon name="pause" :size="11" class="cic" />
               <span class="cname">{{ t("chatInput.stash") }}</span>
             </span>

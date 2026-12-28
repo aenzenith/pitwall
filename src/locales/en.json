@@ -4242,6 +4242,10 @@
     "one": "{count} plugin didn't load",
     "other": "{count} plugins didn't load"
   },
+  "chat.earlierGone": {
+    "one": "{count} earlier message isn't here. Close the chat and open it again to see it.",
+    "other": "{count} earlier messages aren't here. Close the chat and open it again to see them."
+  },
   "chatInput.field": "Message to Claude",
   "chatInput.field.codex": "Message to Codex",
   "chatInput.field.antigravity": "Message to Antigravity",
@@ -4267,7 +4271,7 @@
   "chatInput.shell": "Shell",
   "chatInput.shell.title": "A line that starts with ! runs in the project's shell.",
   "chatInput.stash": "Draft put aside",
-  "chatInput.stash.title": "It comes back after the next message, or with Ctrl+S.",
+  "chatInput.stash.title": "It comes back after the next message, or with {key}.",
   "chatInput.model.title": "Choose the model.",
   "chatInput.agent.title": "Which agent this chat talks to",
   "chatInput.model.unknown": "Model",
@@ -4362,7 +4366,7 @@
   "chatInput.notice.tooLong": "A message can be {max} characters at most; this one stays here until it is shorter.",
   "chatInput.notice.terminalEmpty": "That terminal has nothing to add yet.",
   "chatInput.notice.terminalFailed": "That terminal's lines couldn't be read.",
-  "chatInput.notice.stashed": "The draft was put aside; it comes back after the next message, or with Ctrl+S.",
+  "chatInput.notice.stashed": "The draft was put aside; it comes back after the next message, or with {key}.",
   "chatInput.notice.unstashed": "The draft you put aside is back.",
   "chatInput.notice.dirAdded": "Claude can now work in {dir} too.",
   "chatInput.notice.dirFailed": "The folder couldn't be added.",
@@ -4526,6 +4530,7 @@
   "chatDialog.context.cat.messages": "Messages",
   "chatDialog.context.cat.buffer": "Kept for compacting",
   "chatDialog.context.cat.free": "Free",
+  "chatDialog.context.unknown": "How full the context is shows after the first answer.",
   "chatDialog.done": "Done",
   "chatDialog.effort.auto": "Auto",
   "chatDialog.effort.none": "None",

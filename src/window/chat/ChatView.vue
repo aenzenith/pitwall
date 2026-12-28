@@ -1579,7 +1579,7 @@ async function fork(at: string | null | undefined, draft: string | null = null, 
     notice.value = { text: t("chat.notice.failed") };
     return;
   }
-  if (draft) {
+  if (draft !== null) {
     draftOf(opened.view.id).attachments.push(...images.map((image) => ({ kind: "image" as const, key: newKey(), ...image, name: "image", scaled: false })));
     draftFor(opened.view.id, draft);
   }
@@ -1631,7 +1631,9 @@ async function forkFromDialog(at: string | null): Promise<void> {
   }
   const user = all.value.find((entry): entry is UserEntry => entry.kind === "user" && entry.uuid === at);
   const place = await placeBefore(at);
-  if (place !== false) void fork(place, user?.text ?? null);
+  if (place === false) return;
+  // With its pictures, as Edit and resend has them; what can't come along is said.
+  void fork(place, user?.text ?? null, null, user ? sentImages(user) : [], user?.attached ? t("chat.notice.attachAgain") : null);
 }
 
 async function resume(other: string): Promise<void> {
@@ -1989,6 +1991,7 @@ const retryText = computed(() => {
           <button v-if="(hiddenTurns || model.older) && whole" type="button" data-h="btn" data-quiet class="earlier" :disabled="model.olderLoading" :aria-busy="model.olderLoading" @click="showEarlier">
             <Spinner v-if="model.olderLoading" :size="11" />{{ earlierLabel }}
           </button>
+          <p v-else-if="model.gone && whole" class="gone">{{ t("chat.earlierGone", { count: model.gone }) }}</p>
           <ChatTurn
             v-for="turn in shownTurns"
             :key="turn.key"
@@ -2452,6 +2455,15 @@ const retryText = computed(() => {
   color: var(--text-link);
   font: inherit;
   font-size: 12px;
+}
+
+.gone {
+  align-self: center;
+  margin: 0;
+  padding: 4px 10px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-faint);
 }
 
 .earlier:hover {

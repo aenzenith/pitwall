@@ -4199,6 +4199,9 @@
     "one": "{count} eklenti yüklenemedi",
     "other": "{count} eklenti yüklenemedi"
   },
+  "chat.earlierGone": {
+    "other": "Daha eski {count} mesaj burada görünmüyor. Sohbeti kapatıp yeniden açınca görürsün."
+  },
   "chatInput.field": "Claude'a mesaj",
   "chatInput.field.codex": "Codex'e mesaj",
   "chatInput.field.antigravity": "Antigravity'ye mesaj",
@@ -4224,7 +4227,7 @@
   "chatInput.shell": "Kabuk",
   "chatInput.shell.title": "! ile başlayan satır projenin kabuğunda çalışır.",
   "chatInput.stash": "Kenara konan taslak",
-  "chatInput.stash.title": "Bir sonraki mesajdan sonra ya da Ctrl+S ile geri gelir.",
+  "chatInput.stash.title": "Bir sonraki mesajdan sonra ya da {key} ile geri gelir.",
   "chatInput.model.title": "Modeli seç.",
   "chatInput.agent.title": "Bu sohbetin konuşacağı ajan",
   "chatInput.model.unknown": "Model",
@@ -4318,7 +4321,7 @@
   "chatInput.notice.tooLong": "Bir mesaj en fazla {max} karakter olabilir; bu mesaj kısalana kadar burada bekler.",
   "chatInput.notice.terminalEmpty": "Bu terminalde henüz eklenecek bir şey yoktur.",
   "chatInput.notice.terminalFailed": "Terminalin satırları okunamadı.",
-  "chatInput.notice.stashed": "Taslak kenara kondu; bir sonraki mesajdan sonra ya da Ctrl+S ile geri gelir.",
+  "chatInput.notice.stashed": "Taslak kenara kondu; bir sonraki mesajdan sonra ya da {key} ile geri gelir.",
   "chatInput.notice.unstashed": "Kenara koyduğun taslak geri geldi.",
   "chatInput.notice.dirAdded": "Claude artık {dir} klasöründe de çalışabilir.",
   "chatInput.notice.dirFailed": "Klasör eklenemedi.",
@@ -4479,6 +4482,7 @@
   "chatDialog.context.cat.messages": "Mesajlar",
   "chatDialog.context.cat.buffer": "Sıkıştırma payı",
   "chatDialog.context.cat.free": "Boş",
+  "chatDialog.context.unknown": "Bağlamın ne kadar dolu olduğu ilk yanıttan sonra belli olur.",
   "chatDialog.done": "Tamam",
   "chatDialog.effort.auto": "Otomatik",
   "chatDialog.effort.none": "Yok",

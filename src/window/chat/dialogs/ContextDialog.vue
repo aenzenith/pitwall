@@ -122,6 +122,9 @@ const compact = computed(() => {
 /** Each piece of the bar's width, at least a hair when it holds anything. */
 const width = (tokens: number) => (span.value ? `max(2px, ${(tokens / span.value) * 100}%)` : "0");
 
+/** Read, and no window told: nothing is in it yet to compact. */
+const blank = computed(() => !!usage.value.value && !span.value);
+
 function insertCompact(): void {
   emit("insert", "/compact ");
   frame.value?.close();
@@ -134,12 +137,14 @@ function insertCompact(): void {
     <NotAnswered v-else-if="usage.error.value" :id="id" :state="state" :error="usage.error.value" @done="frame?.close()" />
 
     <template v-else-if="usage.value.value">
-      <div class="total">
-        <span class="big">{{ share(span ? total / span : 0) }}</span>
+      <!-- The window's size comes with the first answer: until then there is nothing to say how full it is. -->
+      <p v-if="!span" class="note">{{ t("chatDialog.context.unknown") }}</p>
+      <div v-if="span" class="total">
+        <span class="big">{{ share(total / span) }}</span>
         <span class="of">{{ t("chatDialog.context.used", { tokens: tokenText(total), window: tokenText(span) }) }}</span>
       </div>
 
-      <div class="bar" role="img" :aria-label="t('chatDialog.context.used', { tokens: tokenText(total), window: tokenText(span) })">
+      <div v-if="span" class="bar" role="img" :aria-label="t('chatDialog.context.used', { tokens: tokenText(total), window: tokenText(span) })">
         <span v-for="c in pieces" :key="c.key" class="piece" :style="{ width: width(c.tokens), background: c.colour }"></span>
         <span class="room"></span>
         <span v-if="buffer?.tokens" class="buffer" :style="{ width: width(buffer.tokens) }"></span>
@@ -187,8 +192,8 @@ function insertCompact(): void {
     </template>
 
     <template #foot>
-      <span class="grow note">{{ t("chatDialog.context.compactNote") }}</span>
-      <button type="button" data-h="btn" data-ghostbtn class="control" @click="insertCompact">{{ t("chatDialog.context.compact") }}</button>
+      <span class="grow note">{{ blank ? "" : t("chatDialog.context.compactNote") }}</span>
+      <button v-if="!blank" type="button" data-h="btn" data-ghostbtn class="control" @click="insertCompact">{{ t("chatDialog.context.compact") }}</button>
       <button type="button" data-h="btn" data-primary class="control primary" @click="frame?.close()">{{ t("chatDialog.done") }}</button>
     </template>
   </DialogFrame>

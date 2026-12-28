@@ -311,6 +311,8 @@ export type ChatModel = {
   model: string | null;
   mode: string | null;
   effort: string | null;
+  /** The agent picked here to answer in this chat; no frame tells of one. */
+  agent: string | null;
   /** The context window and what the last main-thread request held of it. */
   contextWindow: number | null;
   contextUsed: number | null;
@@ -327,6 +329,9 @@ export type ChatModel = {
   remote: ChatRemote | null;
   /** What is still before the earliest turns held, asked for a page at a time (`loadOlder`). */
   older: ChatOlderPlace | null;
+  /** How many turns before the earliest held can't be asked for here (an Antigravity chat taken back
+   * holds its latest alone): opening the session again brings them. */
+  gone: number;
   /** A page of them is on its way. */
   olderLoading: boolean;
   bookmarks: Set<string>;
@@ -453,6 +458,7 @@ function emptyModel(id: number, ui: ChatUi = freshUi()): ChatModel {
     model: null,
     mode: null,
     effort: null,
+    agent: null,
     contextWindow: null,
     contextUsed: null,
     rateLimit: null,
@@ -463,6 +469,7 @@ function emptyModel(id: number, ui: ChatUi = freshUi()): ChatModel {
     cost: null,
     remote: null,
     older: null,
+    gone: 0,
     olderLoading: false,
     bookmarks: new Set<string>(),
     ui,
@@ -493,6 +500,8 @@ export function noteControl(id: number, control: ChatControl): void {
   if (control.kind === "setModel") model.model = control.model;
   else if (control.kind === "setMode") model.mode = control.mode;
   else if (control.kind === "setEffort") model.effort = control.level;
+  else if (control.kind === "setAgent") model.agent = control.agent;
+  else if (control.kind === "setStyle" && model.info) model.info = { ...model.info, outputStyle: control.style };
 }
 
 /** The model, only when the chat has one already. */
@@ -738,6 +747,7 @@ function apply(model: ChatModel, inner: Inner, frame: ChatFrame, live: boolean):
       if (trigger === "clear") {
         model.history = [];
         model.older = null;
+        model.gone = 0;
         model.entries = [];
         model.commands = [];
         model.changes = [];
@@ -751,6 +761,11 @@ function apply(model: ChatModel, inner: Inner, frame: ChatFrame, live: boolean):
         inner.bashTasks.clear();
         inner.blocks.clear();
         inner.taskList.clear();
+        // Nor does a message keep its place among what was cleared: none of it is in the new
+        // session, and a fork from there would find nothing.
+        inner.users.clear();
+        inner.before.clear();
+        inner.chain = null;
         model.contextUsed = null;
       }
       model.cost = null;
@@ -811,9 +826,12 @@ function pitwall(model: ChatModel, inner: Inner, frame: { kind: string; [key: st
       inner.inHistory = was;
       settleHistory(model);
       model.older = olderPlace(frame.older);
+      model.gone = num(frame.gone) ?? 0;
       return;
     }
     case "state":
+      // Started again by the user: its process runs with the agent it was given at its start.
+      if (frame.state === "starting") model.agent = null;
       if (typeof frame.state === "string") setState(model, frame.state as ChatState);
       return;
     case "shell":

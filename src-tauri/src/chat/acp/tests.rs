@@ -318,6 +318,22 @@ fn messages_sent_during_a_turn_go_as_the_next_one() {
 }
 
 #[test]
+fn a_command_that_waits_beside_a_message_goes_alone() {
+    let say = |uuid: &str, text: &str| json!({ "type": "user", "uuid": uuid, "message": { "role": "user", "content": [{ "type": "text", "text": text }] } });
+    let texts = |prompt: &Value| prompt["params"]["prompt"].as_array().unwrap().iter().filter_map(|block| block["text"].as_str()).map(str::to_owned).collect::<Vec<_>>();
+    let mut shim = ready_agy("asks");
+    let mut prompt = sent(&shim.heard_core(message("first")), "session/prompt").unwrap().clone();
+    shim.heard_core(say("u-2", "second"));
+    shim.heard_core(say("u-3", "/compact"));
+    shim.heard_core(say("u-4", "third"));
+    for text in ["second", "/compact", "third"] {
+        let out = shim.heard_agent(reply(&prompt["id"], json!({ "stopReason": "end_turn" })));
+        prompt = sent(&out, "session/prompt").unwrap().clone();
+        assert_eq!(texts(&prompt), [text], "the agent runs a command only when nothing stands beside it");
+    }
+}
+
+#[test]
 fn a_question_comes_as_text_and_ends_the_turn() {
     let mut shim = ready_agy("normal");
     let prompt = sent(&shim.heard_core(message("ask me red or blue")), "session/prompt").unwrap().clone();
@@ -771,6 +787,7 @@ fn a_reattach_shows_each_kept_turn_once() {
     }
     shim.kept_turn(vec![json!({ "type": "user", "text": "x".repeat(KEPT_BYTES + 1) })]);
     assert_eq!(shim.kept.len(), 1, "a turn too big for the bound is not kept, nor drops the others");
+    assert_eq!(shim.unkept, 1, "and a window that comes back is told of it");
 }
 
 #[test]

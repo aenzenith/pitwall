@@ -4328,6 +4328,11 @@
     "one": "{count} plugin no se cargó",
     "other": "{count} plugins no se cargaron"
   },
+  "chat.earlierGone": {
+    "one": "Falta aquí {count} mensaje anterior. Cierra el chat y vuelve a abrirlo para verlo.",
+    "many": "Faltan aquí {count} mensajes anteriores. Cierra el chat y vuelve a abrirlo para verlos.",
+    "other": "Faltan aquí {count} mensajes anteriores. Cierra el chat y vuelve a abrirlo para verlos."
+  },
   "chatInput.field": "Mensaje para Claude",
   "chatInput.field.codex": "Mensaje para Codex",
   "chatInput.field.antigravity": "Mensaje para Antigravity",
@@ -4353,7 +4358,7 @@
   "chatInput.shell": "Shell",
   "chatInput.shell.title": "Una línea que empieza con ! se ejecuta en la shell del proyecto.",
   "chatInput.stash": "Borrador apartado",
-  "chatInput.stash.title": "Vuelve después del próximo mensaje o con Ctrl+S.",
+  "chatInput.stash.title": "Vuelve después del próximo mensaje o con {key}.",
   "chatInput.model.title": "Elige el modelo.",
   "chatInput.agent.title": "Con qué agente habla este chat",
   "chatInput.model.unknown": "Modelo",
@@ -4448,7 +4453,7 @@
   "chatInput.notice.tooLong": "Un mensaje puede tener como máximo {max} caracteres; este se queda aquí hasta que sea más corto.",
   "chatInput.notice.terminalEmpty": "Esa terminal aún no tiene nada que añadir.",
   "chatInput.notice.terminalFailed": "No se pudieron leer las líneas de la terminal.",
-  "chatInput.notice.stashed": "El borrador se ha apartado; vuelve después del próximo mensaje o con Ctrl+S.",
+  "chatInput.notice.stashed": "El borrador se ha apartado; vuelve después del próximo mensaje o con {key}.",
   "chatInput.notice.unstashed": "El borrador apartado ha vuelto.",
   "chatInput.notice.dirAdded": "Claude ya puede trabajar también en {dir}.",
   "chatInput.notice.dirFailed": "No se pudo añadir la carpeta.",
@@ -4611,6 +4616,7 @@
   "chatDialog.context.cat.messages": "Mensajes",
   "chatDialog.context.cat.buffer": "Reserva para compactar",
   "chatDialog.context.cat.free": "Libre",
+  "chatDialog.context.unknown": "Lo lleno que está el contexto se sabe tras la primera respuesta.",
   "chatDialog.done": "Listo",
   "chatDialog.effort.auto": "Auto",
   "chatDialog.effort.none": "Ninguno",

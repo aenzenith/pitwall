@@ -4,9 +4,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import Icon from "../../../components/Icon.vue";
 import KitSelect, { type KitOption } from "../../../components/KitSelect.vue";
 import Spinner from "../../../components/Spinner.vue";
+import { tokenText } from "../../../lib/day";
 import { t, type Key } from "../../../lib/i18n";
 import {
-  installCount,
   plugins,
   PLUGIN_SCOPES,
   type InstalledPlugin,
@@ -453,7 +453,7 @@ function installedMeta(plugin: InstalledPlugin): string {
   return [plugin.marketplace !== "builtin" ? plugin.marketplace : "", plugin.version ? `v${plugin.version}` : "", scopeWord(plugin.scope)].filter(Boolean).join(" · ");
 }
 function offeredMeta(plugin: OfferedPlugin): string {
-  return [plugin.marketplace, plugin.installs ? t("chatDialog.plugins.installs", { n: installCount(plugin.installs) }) : ""].filter(Boolean).join(" · ");
+  return [plugin.marketplace, plugin.installs ? t("chatDialog.plugins.installs", { n: tokenText(plugin.installs) }) : ""].filter(Boolean).join(" · ");
 }
 </script>
 
