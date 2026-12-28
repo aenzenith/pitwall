@@ -1285,6 +1285,7 @@ void main(){
     scanGen++;
     attrGen++;
     const rs = new Set(next.map((it) => it.root).filter(Boolean));
+    stack([...document.querySelectorAll("[data-hroot][data-modal]")].filter(isModal));
     roots = [...rs].sort((a, b) => zOf(a) - zOf(b));
     // Every root of the page, those with no kit element too (a page not ported yet), for the modal dim.
     allRoots = [...new Set([...roots, ...document.querySelectorAll("[data-hroot]")])];
@@ -1931,6 +1932,8 @@ void main(){
       restyled.add(m.target);
       touched.add(m.target);
       if (at === "data-hroot") holeSet = null;
+      // A dialog that opened or closed: the order of the open ones is told again (stack).
+      if (at === "open" && m.target.dataset.hroot !== undefined) needScan = true;
       if (at === "data-h" || at === "data-hroot" || at === "data-hcontent" || at === "data-hfade") { needScan = true; place = true; any = true; continue; }
       any = true;
       attrGen++;
@@ -2849,10 +2852,24 @@ void main(){
   // (a dialog opened from a dialog). One that closes and opens again is new.
   const modalSeq = new Map();
   let modalN = 0;
+  /** The open modals, each new one put over those open already: the browser draws the <dialog> opened
+   * last on top whatever its data-z, so its layer (_hZ) is raised past theirs. Without it two of one z
+   * masked nothing of each other, and the lower one's words showed through the upper. */
+  function stack(top) {
+    for (const m of [...modalSeq.keys()]) if (!top.includes(m)) modalSeq.delete(m);
+    for (const m of top) {
+      if (modalSeq.has(m)) continue;
+      delete m._hZ;
+      if (m.tagName === "DIALOG") {
+        const under = Math.max(0, ...[...modalSeq.keys()].map(zOf));
+        if (under >= zOf(m)) m._hZ = under + 0.01;
+      }
+      modalSeq.set(m, ++modalN);
+    }
+  }
   function modal() {
     const top = allRoots.filter(isModal);
-    for (const m of [...modalSeq.keys()]) if (!top.includes(m)) modalSeq.delete(m);
-    for (const m of top) if (!modalSeq.has(m)) modalSeq.set(m, ++modalN);
+    stack(top);
     const want = new Set();
     if (top.length) {
       // The uppermost modal stays lit; every root under it dims, a modal under it too (a base dialog
