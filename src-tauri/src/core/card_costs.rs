@@ -132,7 +132,7 @@ struct Seen {
 impl CardCosts {
     pub(super) fn load(settings: &Path) -> Self {
         let file = settings.with_file_name(FILE);
-        let costs = fs::read_to_string(&file).ok().and_then(|text| serde_json::from_str::<Vec<serde_json::Value>>(&text).ok()).unwrap_or_default();
+        let costs: Vec<serde_json::Value> = crate::settings::read_or_set_aside(&file);
         Self { file, costs: costs.into_iter().filter_map(|cost| serde_json::from_value(cost).ok()).collect(), meters: Vec::new(), last: 0 }
     }
 
@@ -235,6 +235,26 @@ impl Core {
             held.look(&seen, now).then(|| (held.file.clone(), serde_json::to_string(&held.costs)))
         };
         if let Some((file, Ok(json))) = write {
+            let _ = write_private(&file, &json);
+        }
+    }
+
+    /// The project `from` is the folder `to` now (`rehome_project`): what its cards took goes with it.
+    pub(super) fn card_costs_rehome(&self, from: &str, to: &str) {
+        let (file, json) = {
+            let mut held = self.card_costs();
+            let CardCosts { file, costs, meters, .. } = &mut *held;
+            let mut moved = false;
+            for path in costs.iter_mut().map(|cost| &mut cost.path).chain(meters.iter_mut().map(|meter| &mut meter.path)).filter(|path| same_path(path, from)) {
+                *path = to.to_string();
+                moved = true;
+            }
+            if !moved {
+                return;
+            }
+            (file.clone(), serde_json::to_string(costs))
+        };
+        if let Ok(json) = json {
             let _ = write_private(&file, &json);
         }
     }

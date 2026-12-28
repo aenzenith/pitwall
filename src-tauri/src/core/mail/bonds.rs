@@ -103,6 +103,21 @@ impl Core {
         }
     }
 
+    /// The project `from` is the folder `to` now (`rehome_project`): its conversations go with it.
+    pub(in crate::core) fn mail_bonds_rehome(&self, from: &str, to: &str) {
+        let mut kept = locked(&self.mail.bonds);
+        let mut moved = false;
+        for bond in kept.bonds.bonds.iter_mut().filter(|bond| same_path(&bond.path, from)) {
+            bond.path = to.to_string();
+            moved = true;
+        }
+        drop(kept);
+        if moved {
+            self.mail_bonds_save();
+            self.mail_recount();
+        }
+    }
+
     /// "Hepsini unut": every bond goes, and the file with them.
     pub fn mail_bonds_forget(&self) -> MailView {
         locked(&self.mail.bonds).bonds = Bonds::default();

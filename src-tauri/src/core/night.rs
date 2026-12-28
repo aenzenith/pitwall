@@ -1085,12 +1085,14 @@ pub struct Planned {
 impl Night {
     pub(super) fn load(settings: &Path) -> Self {
         let mut night = Self { file: settings.with_file_name(FILE), ..Self::default() };
-        night.read();
+        night.read(false);
         night
     }
 
-    fn read(&mut self) {
-        let kept = fs::read_to_string(&self.file).ok().and_then(|text| serde_json::from_str::<Kept>(&text).ok()).unwrap_or_default();
+    /// `aside`: a file that doesn't parse is set aside, never written over. Only by the Pitwall
+    /// that holds `night.lock`, which alone writes it: to another one it may be a newer one's.
+    fn read(&mut self, aside: bool) {
+        let kept: Kept = if aside { crate::settings::read_or_set_aside(&self.file) } else { fs::read_to_string(&self.file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default() };
         self.rules = Some(kept.rules).filter(Rules::fits).unwrap_or_default();
         self.shift = kept.shift;
         for item in self.shift.iter_mut().filter(|shift| shift.ended.is_none()).flat_map(|shift| &mut shift.items) {
@@ -1119,7 +1121,7 @@ impl Night {
         self.lock = options.open(self.file.with_file_name(LOCK)).ok().filter(|file| file.try_lock().is_ok());
         self.elsewhere = self.lock.is_none();
         if self.lock.is_some() {
-            self.read();
+            self.read(true);
         }
         self.lock.is_some()
     }

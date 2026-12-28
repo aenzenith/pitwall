@@ -2156,6 +2156,19 @@ pub(crate) fn set_aside(file: &Path, reason: &str) -> bool {
     false
 }
 
+/// What one of Pitwall's smaller files holds; its default when there is none. One that can't be
+/// used is set aside first (`set_aside`), so that no save ever overwrites what was in it.
+pub(crate) fn read_or_set_aside<T: Default + serde::de::DeserializeOwned>(file: &Path) -> T {
+    let read = match fs::read_to_string(file) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return T::default(),
+        read => read.map_err(|error| error.to_string()).and_then(|text| serde_json::from_str(&text).map_err(|error| error.to_string())),
+    };
+    read.unwrap_or_else(|reason| {
+        set_aside(file, &reason);
+        T::default()
+    })
+}
+
 /// The copy of the settings' `agents` beside them (`agents.json`), readable by the user alone:
 /// what an older Pitwall writing the settings leaves out. This Mac's own, as `agents` is.
 fn agents_file(file: &Path) -> PathBuf {
@@ -2486,6 +2499,23 @@ mod tests {
         assert_eq!(loaded.agents, settings.agents, "a broken file doesn't turn Codex back on");
         loaded.save(&file);
         assert!(copy.exists(), "and the next save keeps the copy");
+    }
+
+    /// The phone channel's address, ClickUp's token and the like are in no backup: a file that
+    /// doesn't parse is kept beside, whole, before anything is written in its place.
+    #[test]
+    fn a_small_file_that_doesnt_parse_is_kept_beside() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("phone.json");
+        assert_eq!(read_or_set_aside::<Vec<u32>>(&file), [0; 0]);
+        fs::write(&file, "[1, 2]").unwrap();
+        assert_eq!(read_or_set_aside::<Vec<u32>>(&file), [1, 2]);
+        fs::write(&file, "[1, 2").unwrap();
+        assert_eq!(read_or_set_aside::<Vec<u32>>(&file), [0; 0]);
+        assert!(!file.exists());
+        let kept: Vec<_> = fs::read_dir(dir.path()).unwrap().flatten().collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(fs::read_to_string(kept[0].path()).unwrap(), "[1, 2");
     }
 
     /// A part of an agent's settings that doesn't parse costs only itself: the user's "off" stays.

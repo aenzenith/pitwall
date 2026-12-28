@@ -567,6 +567,12 @@ fn the_bonds_file_is_the_users_alone_and_holds_hashes() {
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     }
 
+    // Its project's folder moved: the conversation goes with it, another project's stays.
+    core.mail_bonds_rehome("/work/other", "/work/elsewhere");
+    core.mail_bonds_rehome("/work/site", "/new/site");
+    let moved: crate::mail::bonds::Bonds = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!((moved.bonds[0].hash.as_str(), moved.bonds[0].path.as_str()), (hash.as_str(), "/new/site"));
+
     locked(&core.mail.bonds).bonds = crate::mail::bonds::Bonds::default();
     core.mail_bonds_changed();
     core.mail_bonds_flush();

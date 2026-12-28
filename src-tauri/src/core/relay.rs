@@ -519,9 +519,9 @@ struct State {
 }
 
 impl State {
-    /// A file that isn't there or doesn't parse is a channel that is off.
+    /// A file that isn't there is a channel that is off; so is one that doesn't parse, set aside first.
     fn load(file: &Path) -> Self {
-        let config: PhoneConfig = fs::read_to_string(file).ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
+        let config: PhoneConfig = crate::settings::read_or_set_aside(file);
         Self { config: config.tidy(), telegram: TELEGRAM.into(), sent: HashMap::new(), failure: None }
     }
 

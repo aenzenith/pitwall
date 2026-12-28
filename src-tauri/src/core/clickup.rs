@@ -158,9 +158,9 @@ struct State {
 }
 
 impl State {
-    /// A file that isn't there or doesn't parse is no token.
+    /// A file that isn't there is no token; so is one that doesn't parse, set aside first.
     fn load(file: &Path) -> Self {
-        let stored: Stored = fs::read_to_string(file).ok().and_then(|raw| serde_json::from_str(&raw).ok()).unwrap_or_default();
+        let stored: Stored = crate::settings::read_or_set_aside(file);
         Self { stored, api: API.into(), until: 0, known: HashMap::new(), bound: HashMap::new(), names: HashMap::new(), flat: false, choices: HashMap::new(), own: HashSet::new(), heard: HashMap::new() }
     }
 }

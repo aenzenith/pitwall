@@ -641,37 +641,65 @@ fn take_project(settings: &mut Settings, path: &str) -> Option<ProjectSettings> 
 /// `to` has the same one, so none is dropped.
 fn move_project(settings: &mut Settings, from: &str, to: &str) {
     if let Some(theirs) = take_project(settings, from) {
+        // Taken apart whole, so that a field added later can't be left behind unseen. Left out are
+        // `double_click`, read into `open` already, and `chat_trusted`: that yes was for the other
+        // folder's hooks, and is asked for again.
+        let ProjectSettings {
+            folder,
+            script,
+            server_command,
+            port,
+            url,
+            commands,
+            links,
+            claude_model,
+            claude_mode,
+            agent,
+            agent_starts,
+            codex_model,
+            codex_mode,
+            code,
+            open,
+            double_click: _,
+            chat_trusted: _,
+            second_eye,
+            clickup,
+            mail,
+            gchat,
+            capture,
+        } = theirs;
         let mut ours = take_project(settings, to).unwrap_or_default();
-        ours.folder = ours.folder.or(theirs.folder);
-        ours.script = ours.script.or(theirs.script);
-        ours.server_command = ours.server_command.or(theirs.server_command);
-        ours.port = ours.port.or(theirs.port);
-        ours.url = ours.url.or(theirs.url);
-        ours.claude_model = ours.claude_model.or(theirs.claude_model);
-        ours.codex_model = ours.codex_model.or(theirs.codex_model);
-        ours.code = ours.code.or(theirs.code);
-        ours.open = ours.open.or(theirs.open);
-        ours.second_eye |= theirs.second_eye;
-        ours.capture = ours.capture.or(theirs.capture);
+        ours.folder = ours.folder.or(folder);
+        ours.script = ours.script.or(script);
+        ours.server_command = ours.server_command.or(server_command);
+        ours.port = ours.port.or(port);
+        ours.url = ours.url.or(url);
+        ours.claude_model = ours.claude_model.or(claude_model);
+        ours.codex_model = ours.codex_model.or(codex_model);
+        ours.code = ours.code.or(code);
+        ours.open = ours.open.or(open);
+        ours.second_eye |= second_eye;
+        ours.clickup = ours.clickup.or(clickup);
+        ours.capture = ours.capture.or(capture);
         if ours.claude_mode.is_normal() {
-            ours.claude_mode = theirs.claude_mode;
+            ours.claude_mode = claude_mode;
         }
         if ours.codex_mode.is_normal() {
-            ours.codex_mode = theirs.codex_mode;
+            ours.codex_mode = codex_mode;
         }
         if ours.agent == AgentWord::default() {
-            ours.agent = theirs.agent;
+            ours.agent = agent;
         }
         // What a newer Pitwall keeps for its later agents: `to`'s own stays, and an agent it has
         // none for takes `from`'s.
-        if let Some(starts) = theirs.agent_starts {
+        if let Some(starts) = agent_starts {
             let kept = ours.agent_starts.get_or_insert_with(Default::default);
             for (agent, start) in starts {
                 kept.entry(agent).or_insert(start);
             }
         }
 
-        for mut command in theirs.commands {
+        for mut command in commands {
             // The same command but for its id: `to` has it.
             if ours.commands.iter().any(|known| same_command(known, &command)) {
                 continue;
@@ -684,19 +712,19 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
             }
             ours.commands.push(command);
         }
-        for link in theirs.links {
+        for link in links {
             if !ours.links.contains(&link) {
                 ours.links.push(link);
             }
         }
         // Posta's rules go with the project (`docs/MAIL.md` §1), joined as its links are.
-        for rule in theirs.mail {
+        for rule in mail {
             if !ours.mail.contains(&rule) {
                 ours.mail.push(rule);
             }
         }
         // So do its Google Chat chats: one here already keeps what was set for it here.
-        for chat in theirs.gchat {
+        for chat in gchat {
             if !ours.gchat.iter().any(|known| known.space == chat.space) {
                 ours.gchat.push(chat);
             }
@@ -731,13 +759,17 @@ fn move_project(settings: &mut Settings, from: &str, to: &str) {
         settings.board_scope = Some(to.to_string());
     }
 
-    // Muted where it was, muted where it is.
-    let muted = &mut settings.notifications.muted;
-    if let Some(at) = muted.iter().position(|path| same_path(path, from)) {
-        if muted.iter().any(|path| same_path(path, to)) {
-            muted.remove(at);
-        } else {
-            muted[at] = to.to_string();
+    // Muted where it was, muted where it is; so with the projects Bitbucket and GitHub don't read,
+    // and those whose red runs are hidden.
+    let integrations = &mut settings.integrations;
+    let (bitbucket, github) = (&mut integrations.bitbucket, &mut integrations.github);
+    for list in [&mut settings.notifications.muted, &mut bitbucket.off, &mut bitbucket.hidden, &mut github.off, &mut github.hidden] {
+        if let Some(at) = list.iter().position(|path| same_path(path, from)) {
+            if list.iter().any(|path| same_path(path, to)) {
+                list.remove(at);
+            } else {
+                list[at] = to.to_string();
+            }
         }
     }
 }
@@ -1243,6 +1275,9 @@ impl Core {
         }
         // Its laps, and those of folders inside it, go with it.
         self.laps_rehome(from, to);
+        // So do the conversations bound to it alone, and what its cards took.
+        self.mail_bonds_rehome(from, to);
+        self.card_costs_rehome(from, to);
 
         self.notify();
         Ok(())
@@ -1787,10 +1822,10 @@ mod tests {
             double_click: None,
             chat_trusted: false,
             second_eye: true,
-            clickup: None,
+            clickup: Some(crate::settings::ProjectClickUp { list: "901".into(), name: "Sprint".into(), statuses: crate::settings::ColumnStatuses { done: Some("complete".into()), ..Default::default() }, write: false, ..Default::default() }),
             capture: Some(crate::settings::ProjectCapture { on: true, pages: vec!["/laps".into()], ..Default::default() }.checked()),
             mail: Vec::new(),
-            gchat: Vec::new(),
+            gchat: vec![crate::settings::ProjectChat { space: "spaces/AAA".into(), agents: crate::settings::ChatRight::Read, ..Default::default() }],
         };
         core.set_project_settings(&old, kept.clone());
         // The window never writes them: as a newer Pitwall's file holds them.
@@ -1800,6 +1835,14 @@ mod tests {
             core.set_settings(settings);
         };
         starts(&old, &kept.agent_starts);
+        // Not read on Bitbucket, its red runs hidden on GitHub: each host's own lists of paths.
+        {
+            let mut inner = core.lock();
+            inner.settings.integrations.bitbucket.off = vec![other.clone(), old.clone()];
+            inner.settings.integrations.github.hidden = vec![old.clone()];
+            // Its chats are bound by Google Chat's own command alone.
+            inner.settings.projects.get_mut(&old).unwrap().gchat = kept.gchat.clone();
+        }
         core.mute_project(&old, true);
         for title in ["One", "Two"] {
             core.board_add(&old, title, "", &[]).unwrap();
@@ -1818,6 +1861,7 @@ mod tests {
         assert_eq!(settings.order, [other.clone(), mid.clone()]);
         assert_eq!(settings.teams[0].projects, [mid.clone(), other.clone()]);
         assert_eq!(settings.notifications.muted, [mid.as_str()], "muted where it was, muted where it is");
+        assert_eq!((settings.integrations.bitbucket.off, settings.integrations.github.hidden), (vec![other.clone(), mid.clone()], vec![mid.clone()]));
         assert_eq!(listed(&core), sorted(vec![mid.clone(), other.clone()]));
         assert_eq!((titles(&old).len(), titles(&mid), titles(&other)), (0, vec!["One".to_string(), "Two".into()], vec!["Theirs".to_string()]));
 
@@ -1833,6 +1877,7 @@ mod tests {
         assert_eq!(merged.commands.iter().map(|command| command.name.as_str()).collect::<Vec<_>>(), ["worker", "deploy", "tests"]);
         assert_eq!(merged.commands.iter().map(|command| command.id.as_str()).collect::<HashSet<_>>().len(), 3, "{:?}", merged.commands);
         assert_eq!(merged.links, [link("docs"), link("staging")]);
+        assert_eq!((&merged.clickup, &merged.gchat), (&kept.clickup, &kept.gchat));
         assert_eq!(merged.agent_starts.map(Value::Object), Some(json!({ "opencode": { "model": "its-own" }, "later": { "mode": "plan" } })));
         assert_eq!((merged.claude_model, merged.claude_mode, merged.code.as_deref()), (kept.claude_model, kept.claude_mode, Some("PDK")));
         assert_eq!(settings.teams[0].projects, [new.clone(), other.clone()]);
