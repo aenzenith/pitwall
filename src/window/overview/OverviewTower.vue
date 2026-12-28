@@ -122,6 +122,22 @@ watch(
 
 /** The tower's own marks (its bars, ticks and ports) on the kit's sheet. */
 const sheet = ref<HTMLElement | null>(null);
+
+/** The row looked at, brought into the list's view when more lanes stand in it than fit. */
+watch(
+  () => look.focus,
+  (path) => {
+    const list = sheet.value?.querySelector<HTMLElement>(".rows");
+    const row = path ? list?.querySelector<HTMLElement>(`[data-path="${CSS.escape(path)}"]`) : null;
+    if (!list || !row) return;
+    const top = row.offsetTop - 6;
+    const bottom = row.offsetTop + row.offsetHeight + 7 - list.clientHeight;
+    const to = top < list.scrollTop ? top : bottom > list.scrollTop ? bottom : null;
+    if (to !== null) list.scrollTo({ top: to, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  },
+  { flush: "post", immediate: true },
+);
+
 onMounted(() => {
   if (sheet.value) KIT.paint(sheet.value, towerPainter(sheet.value));
 });

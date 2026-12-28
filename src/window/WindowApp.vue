@@ -1519,11 +1519,11 @@ function server(project: Project): string {
                   </span>
                 </span>
                 <span :class="['cell-git', { dirty: project.git?.changes }]" role="gridcell">{{ gitLine(project.git) || "—" }}</span>
-                <span :class="['cell-server', { bad: project.status === 'crashed', on: project.status === 'running' }]" role="gridcell"><Marquee :text="server(project)" /></span>
+                <span :class="['cell-server', { bad: project.status === 'crashed', on: project.status === 'running' }]" role="gridcell"><Marquee calm :text="server(project)" /></span>
                 <!-- With more than one agent on, whose state it is: the mark of the session it speaks of. -->
                 <span :class="['cell-claude', { hot: project.claude, live: !project.claude && project.claudeWorking, marked: namesAgent && rowAgent(project) }]" role="gridcell">
                   <AgentMark v-if="namesAgent && rowAgent(project)" :agent="rowAgent(project) ?? 'claude'" :size="12" />
-                  <Marquee :text="claudeState(project, now) || '—'" />
+                  <Marquee calm :text="claudeState(project, now) || '—'" />
                 </span>
                 <span class="cell-actions" role="gridcell" data-no-drag @click.stop @dblclick.stop>
                   <button
@@ -2271,6 +2271,7 @@ function server(project: Project): string {
 }
 
 .table {
+  container: project-table / inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -2283,6 +2284,47 @@ function server(project: Project): string {
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr) 76px;
   gap: 12px;
   align-items: center;
+}
+
+/* A list too narrow for five columns keeps the project's name readable: the branch goes first, then
+   the agent, last the server's words, whose dot stands beside the name, and the open terminals'
+   mark (the details, beside the list, say them all). The default window keeps every one. */
+@container project-table (max-width: 600px) {
+  .thead,
+  .trow {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 0.9fr) 76px;
+  }
+
+  .thead > :nth-child(2),
+  .trow > .cell-git {
+    display: none;
+  }
+}
+
+@container project-table (max-width: 440px) {
+  .thead,
+  .trow {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 0.9fr) 76px;
+  }
+
+  .thead > :nth-child(4),
+  .trow > .cell-claude.cell-claude {
+    display: none;
+  }
+}
+
+@container project-table (max-width: 340px) {
+  .thead,
+  .trow {
+    grid-template-columns: minmax(0, 1fr) 76px;
+    gap: 6px;
+  }
+
+  .thead > :nth-child(3),
+  .trow > .cell-server,
+  .trow .term-badge.term-badge {
+    display: none;
+  }
 }
 
 /* A head as narrow as its column cuts its name, as the rows do. */

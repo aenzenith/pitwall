@@ -2344,10 +2344,11 @@ const rowWidth = ref(0);
 /** A card or a window narrower than the bottom's row (the card as it first comes too): "Layout" and
  * "History" are their marks alone, so the tabs keep their names. Along the bottom only once the row
  * is narrow (`compact`). */
-const snug = computed(() => rowWidth.value > 0 && rowWidth.value < (props.stand === "dock" ? 640 : 960));
+const snug = computed(() => compact.value || (rowWidth.value > 0 && props.stand !== "dock" && rowWidth.value < 960));
 /** A narrow row (a small card, a narrow window): what `snug` gives, and the three stands are one
- * button. */
-const compact = computed(() => rowWidth.value > 0 && rowWidth.value < 640);
+ * button. Beside the project column its head, as wide as the column, never gives way: what is left
+ * after it counts there. */
+const compact = computed(() => rowWidth.value > 0 && (lead.value ? rowWidth.value - edge.value - leadRoom.value < 560 : rowWidth.value < 700));
 /** The click that brought the folded panel up, until the next one begins. */
 let unfoldedBy = false;
 

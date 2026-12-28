@@ -157,8 +157,8 @@ watch(
         </button>
       </div>
       <span class="grow"></span>
-      <button type="button" data-h="btn" data-quiet :class="['recent', { on: ui.recent }]" :aria-pressed="ui.recent" @click="ui.recent = !ui.recent">
-        <Icon name="filter" :size="12" class="funnel" />{{ t("chat.side.recent") }}
+      <button type="button" data-h="btn" data-quiet :class="['recent', { on: ui.recent }]" :aria-pressed="ui.recent" :title="t('chat.side.recent')" @click="ui.recent = !ui.recent">
+        <Icon name="filter" :size="12" class="funnel" /><span class="recent-name">{{ t("chat.side.recent") }}</span>
       </button>
       <button type="button" data-h="btn" data-quiet class="close" :aria-label="t('common.close')" :title="t('common.close')" @click="emit('close')">
         <Icon name="close" :size="12" />
@@ -262,8 +262,11 @@ watch(
 }
 
 /* "Son mesajdan beri": words with no ground, as the tabs are, a filter mark before them (the user's
-   word, 16 Nov: a filter, not a tick); on, both brighter. */
+   word, 16 Nov: a filter, not a tick); on, both brighter. In a narrow card its words are cut: the
+   tabs and the × keep their places. */
 .recent {
+  flex: 0 1 auto;
+  min-width: 26px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -287,6 +290,12 @@ watch(
   flex-shrink: 0;
 }
 
+.recent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .tab:focus-visible,
 .recent:focus-visible,
 .close:focus-visible {
@@ -306,6 +315,7 @@ watch(
 }
 
 .close {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -353,6 +363,7 @@ watch(
   color: var(--text-faint);
 }
 .tabs {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
 }

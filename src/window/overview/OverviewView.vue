@@ -107,6 +107,52 @@ const chatFreshCount = computed(() => (gchatSettings.value.overview ? gchatFresh
 const chatFreshWords = computed(() => around(t("gchat.chip.fresh", { count: chatFreshCount.value }), String(chatFreshCount.value)));
 const mailFreshWords = computed(() => around(t("mail.chip.fresh", { count: mailFreshCount.value }), String(mailFreshCount.value)));
 
+/* ---------- the bar's room ---------- */
+
+/** How far the bar's words have given way, for what they say in full to be said on hover: 1, the
+ * mail's and the chats' counts are a mark and a number; 2, the page's name and day are gone; 3, the
+ * agents at work and the servers a mark and a number; 4, the ruler without its reading; 5, the
+ * agents waiting so too, and the meeting's name takes what is left. The meeting's time and Katıl,
+ * and the ruler, always stand whole. */
+const tight = ref(0);
+const barEl = ref<HTMLElement | null>(null);
+const TIGHTEST = 5;
+/** The meeting's name keeps this much of itself while something else can still give way. */
+const NAME_LEAST = 90;
+
+/** The first step at which everything on the bar fits, measured on the bar itself: how long its
+ * words are is the language's. */
+function fitBar(): void {
+  const bar = barEl.value;
+  if (!bar?.clientWidth) return;
+  const head = bar.querySelector<HTMLElement>(".tt");
+  const title = bar.querySelector<HTMLElement>(".t1");
+  const name = bar.querySelector<HTMLElement>(".mn");
+  const last = bar.lastElementChild;
+  const edge = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) + 0.5;
+  const fits = (step: number): boolean =>
+    (last?.getBoundingClientRect().right ?? 0) <= edge && (step >= 2 || !head || !title || head.clientWidth >= title.offsetWidth) && (step >= TIGHTEST || !name || name.clientWidth + 1 >= Math.min(name.scrollWidth, NAME_LEAST));
+  for (let step = 0; step <= TIGHTEST; step++) {
+    bar.dataset.tight = Array.from({ length: step }, (_, i) => i + 1).join(" ");
+    if (step === TIGHTEST || fits(step)) {
+      tight.value = step;
+      return;
+    }
+  }
+}
+
+/** How long a meeting under way has left, or how soon one begins. */
+function meetWhen(meeting: NonNullable<typeof nearMeeting.value>): string {
+  return live(meeting, now.value) ? t("overview.meeting.left", { time: length(meeting.end - now.value) }) : t("overview.ahead.in", { time: length(meeting.start - now.value) });
+}
+
+/** The day, the counts and the meeting as the bar says them: another length, another fit. */
+watch(
+  () => [language.value, date.value, working.value, waits.value, servers.value, crashCount.value, mailFreshWords.value, chatFreshWords.value, nearMeeting.value?.title, nearMeeting.value ? meetWhen(nearMeeting.value) : ""].join("|"),
+  fitBar,
+  { flush: "post" },
+);
+
 /* ---------- the lane looked at ---------- */
 
 const focused = computed<Lane | null>(() => lanes.value.find((lane) => lane.path === look.focus) ?? null);
@@ -1229,6 +1275,16 @@ watch(
   { immediate: true },
 );
 
+/* ---------- the looked-at lane's keys ---------- */
+
+/** The tower reaches down to the hint's corner (many lanes): the hint stands beside it. */
+const hintBeside = ref(false);
+function placeHint(): void {
+  const low = root.value?.querySelector(".lcol > .tower")?.getBoundingClientRect().bottom ?? 0;
+  hintBeside.value = low > page.top + page.height - 44;
+}
+watch(() => [lanes.value.length, look.focus], placeHint, { flush: "post" });
+
 /* ---------- the call ---------- */
 
 /** The call's lap, as the laps' state has it now. */
@@ -1268,8 +1324,14 @@ onMounted(() => {
   if (layer.value) labels = new Labels(layer.value);
   if (root.value) stopCockpit = mountCockpit(root.value);
   measure();
-  resized = new ResizeObserver(measure);
+  resized = new ResizeObserver(() => {
+    measure();
+    placeHint();
+    fitBar();
+  });
   if (root.value) resized.observe(root.value);
+  fitBar();
+  void document.fonts?.ready.then(fitBar);
   window.addEventListener("resize", measure);
   window.addEventListener("keydown", onKey);
   window.addEventListener("keydown", onFilesKey, true);
@@ -1383,34 +1445,32 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- The page's bar, over the sky: its free space drags the window. -->
-    <div class="gbar" :data-tauri-drag-region="dragRegion">
+    <div ref="barEl" class="gbar" :data-tauri-drag-region="dragRegion">
       <div class="tt">
         <div class="t1">{{ t("overview.nav") }}</div>
         <div class="t2">{{ date }} · <span class="num">{{ clock(now) }}</span></div>
       </div>
-      <span class="pill"><span :class="['spin', { still: !workingCount }]" aria-hidden="true"></span>{{ working[0] }}<b>{{ working[1] }}</b>{{ working[2] }}</span>
-      <span :class="['pill', { hot: waitCount }]"><i :class="waitCount ? 'or' : 'gy'" aria-hidden="true"></i>{{ waits[0] }}<b>{{ waits[1] }}</b>{{ waits[2] }}</span>
-      <span class="pill">
-        <i class="gd" aria-hidden="true"></i>{{ servers[0] }}<b>{{ servers[1] }}</b>{{ servers[2] }}
-        <template v-if="crashCount"> · <span class="crt">{{ t("overview.crashed", { count: crashCount }) }}</span></template>
+      <span class="pill wk" :title="tight >= 3 ? working.join('') : undefined"><span :class="['spin', { still: !workingCount }]" aria-hidden="true"></span><span v-if="working[0]" class="pw">{{ working[0] }}</span><b>{{ working[1] }}</b><span v-if="working[2]" class="pw">{{ working[2] }}</span></span>
+      <span :class="['pill', 'wt', { hot: waitCount }]" :title="tight >= 5 ? waits.join('') : undefined"><i :class="waitCount ? 'or' : 'gy'" aria-hidden="true"></i><span v-if="waits[0]" class="pw">{{ waits[0] }}</span><b>{{ waits[1] }}</b><span v-if="waits[2]" class="pw">{{ waits[2] }}</span></span>
+      <span class="pill sv" :title="tight >= 3 ? [servers.join(''), crashCount ? t('overview.crashed', { count: crashCount }) : ''].filter(Boolean).join(' · ') : undefined">
+        <i class="gd" aria-hidden="true"></i><span v-if="servers[0]" class="pw">{{ servers[0] }}</span><b>{{ servers[1] }}</b><span v-if="servers[2]" class="pw">{{ servers[2] }}</span>
+        <template v-if="crashCount"><span class="pw">·</span><span class="crt pw">{{ t("overview.crashed", { count: crashCount }) }}</span><b class="crt cn" aria-hidden="true">{{ crashCount }}</b></template>
       </span>
       <!-- The calendar's meeting near or under way (lib/meetings): its name, how soon or how long
            it has left, and "Katıl", which the core opens. -->
       <span v-if="nearMeeting" :class="['pill', 'meet', { on: live(nearMeeting, now) }]">
         <Icon name="calendar" :size="13" />
         <span class="mn">{{ nearMeeting.title || t("overview.meeting.untitled") }}</span>
-        <span class="mw num">{{
-          live(nearMeeting, now) ? t("overview.meeting.left", { time: length(nearMeeting.end - now) }) : t("overview.ahead.in", { time: length(nearMeeting.start - now) })
-        }}</span>
+        <span class="mw num">{{ meetWhen(nearMeeting) }}</span>
         <button type="button" class="mb jb" data-h="btn" data-primary data-cut="4" @click="join(nearMeeting.id)">{{ t("overview.meeting.join") }}<Icon name="arrow-up-right" :size="11" /></button>
       </span>
       <!-- Posta: the new mail written to the user, a count as the others are; pointed at, the kit
            lights its plate, and a click opens Posta. -->
-      <button v-if="mailFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" @click="emit('openPage', 'mail')">
-        <i data-h="dot" data-tone="white" aria-hidden="true"></i>{{ mailFreshWords[0] }}<b>{{ mailFreshWords[1] }}</b>{{ mailFreshWords[2] }}
+      <button v-if="mailFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" :title="tight >= 1 ? mailFreshWords.join('') : undefined" :aria-label="mailFreshWords.join('')" @click="emit('openPage', 'mail')">
+        <Icon class="pi" name="mail" :size="13" /><i data-h="dot" data-tone="white" aria-hidden="true"></i><span v-if="mailFreshWords[0]" class="pw">{{ mailFreshWords[0] }}</span><b>{{ mailFreshWords[1] }}</b><span v-if="mailFreshWords[2]" class="pw">{{ mailFreshWords[2] }}</span>
       </button>
-      <button v-if="chatFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" @click="emit('openPage', 'gchat')">
-        <i data-h="dot" data-tone="white" aria-hidden="true"></i>{{ chatFreshWords[0] }}<b>{{ chatFreshWords[1] }}</b>{{ chatFreshWords[2] }}
+      <button v-if="chatFreshCount" type="button" class="pill mailp" data-h="btn" data-quiet data-cut="3" :title="tight >= 1 ? chatFreshWords.join('') : undefined" :aria-label="chatFreshWords.join('')" @click="emit('openPage', 'gchat')">
+        <Icon class="pi" name="chat" :size="13" /><i data-h="dot" data-tone="white" aria-hidden="true"></i><span v-if="chatFreshWords[0]" class="pw">{{ chatFreshWords[0] }}</span><b>{{ chatFreshWords[1] }}</b><span v-if="chatFreshWords[2]" class="pw">{{ chatFreshWords[2] }}</span>
       </button>
       <span class="sp" :data-tauri-drag-region="dragRegion"></span>
       <HorizonRuler />
@@ -1460,7 +1520,7 @@ onBeforeUnmount(() => {
       <button v-if="look.fly" type="button" class="backbtn" @click="flyBack()">← {{ t("overview.back") }}</button>
     </Transition>
     <Transition name="fd">
-      <div v-if="focused && !look.fly" class="fhint">
+      <div v-if="focused && !look.fly" :class="['fhint', { beside: hintBeside }]">
         <kbd>←</kbd><kbd>→</kbd> {{ t("overview.hint.switch") }} · <kbd>{{ keys("Escape") }}</kbd> {{ t("overview.hint.back") }}
       </div>
     </Transition>
@@ -1728,8 +1788,10 @@ onBeforeUnmount(() => {
   z-index: 6;
 }
 
-/* The page's name and the day give way first (to an ellipsis) when the window is narrow. */
+/* The day gives way first (to an ellipsis) when the window is narrow, then the counts step by step
+   (`fitBar`: data-tight holds the steps taken): never the meeting's time and its button. */
 .overview .gbar .tt {
+  flex-shrink: 1000;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1803,6 +1865,37 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+/* A count given way: its mark and its number, its words on hover. */
+.overview .pill .pi,
+.overview .pill .cn {
+  display: none;
+}
+
+.overview .gbar[data-tight~="1"] .mailp .pw,
+.overview .gbar[data-tight~="1"] .mailp > i,
+.overview .gbar[data-tight~="2"] .tt,
+.overview .gbar[data-tight~="3"] .wk .pw,
+.overview .gbar[data-tight~="3"] .sv .pw,
+.overview .gbar[data-tight~="4"] .hzr .read,
+.overview .gbar[data-tight~="5"] .wt .pw {
+  display: none;
+}
+
+.overview .gbar[data-tight~="1"] .mailp .pi,
+.overview .gbar[data-tight~="3"] .sv .cn,
+.overview .gbar[data-tight~="3"] .wk > .spin,
+.overview .gbar[data-tight~="3"] .sv > i,
+.overview .gbar[data-tight~="5"] .wt > i {
+  display: block;
+}
+
+.overview .gbar[data-tight~="1"] .mailp b,
+.overview .gbar[data-tight~="3"] .wk b,
+.overview .gbar[data-tight~="3"] .sv b,
+.overview .gbar[data-tight~="5"] .wt b {
+  margin: 0;
+}
+
 .overview .pill.mailp:hover,
 .overview .pill.mailp:focus-visible {
   color: var(--ov-strong);
@@ -1824,7 +1917,12 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   min-width: 0;
 }
 
+.overview .pill.meet > :not(.mn) {
+  flex-shrink: 0;
+}
+
 .overview .pill.meet .mn {
+  min-width: 0;
   color: var(--ov-strong);
   font-weight: 500;
   max-width: 220px;
@@ -3572,6 +3670,11 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   color: var(--ov-muted);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Clear of the tower's column (14 px in, 236 px wide). */
+.overview .fhint.beside {
+  left: 264px;
 }
 
 .fd-enter-active,

@@ -555,5 +555,42 @@ button.square:hover {
   .last-head {
     display: none;
   }
+
+  /* The day off stands in the job's details; its name needs the line. */
+  .tag {
+    display: none;
+  }
+}
+
+/* The smallest windows: a name takes two lines before it is cut short. */
+@container (max-width: 360px) {
+  .tower-head,
+  .tower-row,
+  .tower-new {
+    grid-template-columns: 38px minmax(0, 1fr) fit-content(84px);
+    column-gap: 4px;
+  }
+
+  .left {
+    padding-right: 4px;
+  }
+
+  .left-head {
+    padding-right: 0;
+  }
+
+  .job {
+    gap: 2px;
+  }
+
+  .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    font-size: 13px;
+    line-height: 1.2;
+  }
 }
 </style>

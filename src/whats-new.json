@@ -67,6 +67,27 @@
     {
       "kind": "fix",
       "title": {
+        "en": "Pitwall fits a narrow window",
+        "tr": "Pitwall dar pencereye sığıyor",
+        "de": "Pitwall passt in ein schmales Fenster",
+        "es": "Pitwall cabe en una ventana estrecha",
+        "ru": "Pitwall помещается в узкое окно",
+        "ja": "狭いウィンドウにも収まります",
+        "zh-Hans": "窄窗口也放得下 Pitwall"
+      },
+      "body": {
+        "en": "Project names stay readable, mail opens at full width, and nothing on the Overview's bar gets cut off.",
+        "tr": "Proje adları okunur kalıyor, posta bütün genişlikte açılıyor, Genel bakış'ın üst çubuğunda hiçbir şey kesilmiyor.",
+        "de": "Projektnamen bleiben lesbar, Mails öffnen sich in voller Breite, und in der Leiste der Übersicht wird nichts abgeschnitten.",
+        "es": "Los nombres de los proyectos se leen, el correo se abre a todo el ancho y nada se corta en la barra del Resumen.",
+        "ru": "Названия проектов читаются, письма открываются во всю ширину, а на панели Обзора ничего не обрезается.",
+        "ja": "プロジェクト名は読めるまま、メールは幅いっぱいに開き、概要のバーも途中で切れません。",
+        "zh-Hans": "项目名称清晰可读，邮件以整个宽度打开，概览顶栏上的内容也不再被截断。"
+      }
+    },
+    {
+      "kind": "fix",
+      "title": {
         "en": "The same waiting count everywhere",
         "tr": "Bekleyen sayısı her yerde aynı",
         "de": "Überall dieselbe Zahl der Wartenden",

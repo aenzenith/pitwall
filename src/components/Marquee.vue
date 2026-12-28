@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-/** One line of text; when it doesn't fit, it slides to its end and back so it can be read. */
-const props = defineProps<{ text: string }>();
+/** One line of text; when it doesn't fit, it slides to its end and back so it can be read. `calm`: it
+ * ends in an ellipsis and slides under the pointer alone (a table's cells, many side by side). */
+const props = defineProps<{ text: string; calm?: boolean }>();
 
 /** Pixels per second while sliding. */
 const SPEED = 28;
@@ -42,7 +43,7 @@ watch(
 </script>
 
 <template>
-  <span ref="box" class="marquee" :title="overflow > 0 ? text : undefined">
+  <span ref="box" :class="['marquee', { calm }]" :title="overflow > 0 ? text : undefined">
     <span ref="track" :class="['track', { moving: overflow > 0 }]" :style="style">{{ text }}</span>
   </span>
 </template>
@@ -61,6 +62,16 @@ watch(
 
 .track.moving {
   animation: slide var(--duration) ease-in-out infinite alternate;
+}
+
+/* An ellipsis takes the place of a whole inline block: at rest the words are plain text. */
+.marquee.calm:not(:hover) {
+  text-overflow: ellipsis;
+}
+
+.marquee.calm:not(:hover) .track {
+  display: inline;
+  animation: none;
 }
 
 @keyframes slide {

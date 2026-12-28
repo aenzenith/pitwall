@@ -255,6 +255,7 @@ onMounted(refreshCodes);
   display: flex;
   flex-direction: column;
   overflow: clip;
+  container-type: inline-size;
 }
 .checkpoint-bar {
   height: 56px;
@@ -439,6 +440,41 @@ onMounted(refreshCodes);
   color: var(--text-subtle);
   min-width: 78px;
   text-align: right;
+}
+/* A narrow page: the list and the picked row's details share it, and the list gives up its jobs'
+   bar, which the details show, before its words. */
+@container (max-width: 1120px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .body.solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rsb {
+    width: 84px;
+    margin-right: 4px;
+  }
+}
+@container (max-width: 940px) {
+  .rsb {
+    display: none;
+  }
+  .row {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+  .when {
+    min-width: 0;
+  }
+}
+@container (max-width: 760px) {
+  .body {
+    gap: 10px;
+    padding: 20px 10px 10px;
+  }
+  .row {
+    gap: 8px;
+    padding: 9px 8px;
+  }
 }
 .empty {
   margin: auto;

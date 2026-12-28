@@ -182,4 +182,25 @@ function focusPart(event: FocusEvent, part: SplitPart): void {
 .total-value.antigravity {
   color: var(--antigravity-text);
 }
+
+/* A small window: the figures close up and the legend goes (the lanes below name the same projects
+   and pick them), so the timeline keeps room for its lanes. */
+@media (max-height: 700px) and (max-width: 1040px) {
+  .summary {
+    gap: 6px;
+  }
+  .totals,
+  .totals.agents {
+    gap: 6px 16px;
+  }
+  .total {
+    gap: 0;
+  }
+  .total-value {
+    font-size: 16px;
+  }
+  .split-legend {
+    display: none;
+  }
+}
 </style>

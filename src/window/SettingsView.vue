@@ -2269,6 +2269,40 @@ fieldset.agents {
   gap: 18px;
 }
 
+/* In a narrow window the list lies over the pane instead: beside it the part's words and controls
+   would run over each other. */
+@media (max-width: 1100px) {
+  .main:has(> .split) > .main-head {
+    padding-top: 12px;
+  }
+
+  fieldset.agents {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  fieldset.agents > :deep(.agent-list) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  fieldset.agents > :deep(.agent-list) .agent-row {
+    height: 46px;
+    gap: 6px;
+    padding-right: 6px;
+  }
+
+  fieldset.agents > :deep(.agent-list) .agent-pick {
+    gap: 8px;
+    padding-left: 8px;
+  }
+
+  fieldset.agents > :deep(.agent-list) > :not(.agent-row) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Claude's tab as it always was: the pane and its room are no boxes, its rows the fieldset's own. */
 .ag-part:not(.own),
 .ag-in:not(.own),

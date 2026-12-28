@@ -371,7 +371,7 @@ function move(moved: string, beside: string, after: boolean): void {
             <span class="key"><i class="square bad"></i>{{ t("laps.result.failed") }}</span>
             <span class="key"><i class="square grey"></i>{{ t("laps.legend.grey") }}</span>
             <span class="grow"></span>
-            <span class="legend-note"><Icon name="moon" :size="11" />{{ t("laps.legend.note") }}</span>
+            <span class="legend-note"><Icon name="moon" :size="11" /><span>{{ t("laps.legend.note") }}</span></span>
           </footer>
         </template>
       </LapTower>
@@ -497,12 +497,13 @@ function move(moved: string, beside: string, after: boolean): void {
 
 .legend {
   flex-shrink: 0;
-  height: 36px;
+  min-height: 36px;
   margin-top: auto;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 18px 2px;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  padding: 6px 18px 8px;
   font-size: 11.5px;
   color: var(--text-faint);
   white-space: nowrap;
@@ -532,12 +533,17 @@ function move(moved: string, beside: string, after: boolean): void {
   background: var(--claude-idle);
 }
 
+/* Longer than the room left beside the marks: under them. */
 .legend-note {
   min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+.legend-note > svg {
+  flex-shrink: 0;
 }
 </style>

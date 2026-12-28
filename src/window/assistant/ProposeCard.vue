@@ -264,15 +264,16 @@ watch(
     </div>
     <footer class="pc-foot">
       <span class="pc-keys"><kbd>{{ keys("Enter") }}</kbd> {{ t("assistant.card.keyDo") }} · <kbd>{{ keys("Escape") }}</kbd> {{ t("assistant.card.keyNo") }}</span>
-      <span class="pc-sp"></span>
       <span v-if="draft.always" class="pc-always" :title="t('assistant.edit.alwaysHint')">{{ t("assistant.edit.alwaysSet") }}</span>
       <button v-else-if="alwaysGroup" type="button" class="pc-btn" data-h="btn" :disabled="busy" :title="t('assistant.edit.alwaysHint')" @click="setAlways">
         {{ t(ALWAYS[alwaysGroup]) }}
       </button>
-      <button type="button" class="pc-btn" data-h="btn" :disabled="busy" @click="decline">{{ t("assistant.card.no") }}</button>
-      <button type="button" class="pc-btn" data-h="btn" data-primary :data-tone="agent" :disabled="busy || !count" @click="go">
-        <Spinner v-if="busy" :size="11" />{{ count === proposal.items.length ? t("assistant.card.doAll", { count }) : t("assistant.card.doSome", { count }) }}
-      </button>
+      <span class="pc-ends">
+        <button type="button" class="pc-btn" data-h="btn" :disabled="busy" @click="decline">{{ t("assistant.card.no") }}</button>
+        <button type="button" class="pc-btn" data-h="btn" data-primary :data-tone="agent" :disabled="busy || !count" @click="go">
+          <Spinner v-if="busy" :size="11" />{{ count === proposal.items.length ? t("assistant.card.doAll", { count }) : t("assistant.card.doSome", { count }) }}
+        </button>
+      </span>
     </footer>
   </section>
 </template>
@@ -442,21 +443,27 @@ watch(
   white-space: nowrap;
 }
 
+/* The keys at the left, the buttons at the right; where one line can't hold them all (a narrow
+   window, a longer language) they go on to the next, the card's two answers always together. */
 .pc-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   padding-top: 2px;
+}
+
+.pc-ends {
+  display: flex;
+  gap: 8px;
 }
 
 .pc-keys {
   font-size: 11px;
   color: var(--faint);
   white-space: nowrap;
-}
-
-.pc-sp {
-  flex: 1;
+  margin-right: auto;
 }
 
 .pc-btn {

@@ -402,6 +402,13 @@ defineExpose({ runNow, stop, fail: (reason: unknown) => void (error.value = refu
   }
 }
 
+/* The smallest windows: the jobs' names beside it need the room more. */
+@media (max-width: 1040px) {
+  .detail {
+    width: 328px;
+  }
+}
+
 .head {
   display: flex;
   align-items: center;
