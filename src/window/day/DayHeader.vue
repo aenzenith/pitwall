@@ -39,7 +39,7 @@ const subtitle = computed(() => {
 </script>
 
 <template>
-  <header class="bar" :data-tauri-drag-region="dragRegion">
+  <header class="bar" data-on-road :data-tauri-drag-region="dragRegion">
     <!-- Its heading and free space drag the window; the day buttons stay clickable. -->
     <div class="heading">
       <span class="title">{{ t("day.title") }}</span>

@@ -127,7 +127,7 @@ onMounted(() => {
 
 <template>
   <main class="checkpoint">
-    <header class="checkpoint-bar" data-tauri-drag-region>
+    <header class="checkpoint-bar" data-on-road data-tauri-drag-region>
       <div class="heading">
         <span class="title">{{ t("checkpoint.title") }}</span>
         <span class="subtitle">{{ t("checkpoint.subtitle") }}</span>

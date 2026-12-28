@@ -1396,7 +1396,7 @@ function server(project: Project): string {
            It spans the page, the details' room too: the heading on the left, the list's search,
            its choices and the teams on the right (the user's word, 2026-12-08). Out of the list's
            clip, which would cut the kit's plates of what lies over the details. -->
-      <div class="toolbar" :data-tauri-drag-region="dragRegion">
+      <div class="toolbar" data-on-road :data-tauri-drag-region="dragRegion">
         <div class="heading">{{ heading }}</div>
         <label class="list-search" data-h="field">
           <Icon name="search" :size="13" />

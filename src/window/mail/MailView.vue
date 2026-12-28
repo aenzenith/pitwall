@@ -1233,7 +1233,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main ref="pageEl" class="mail-page">
-    <header class="bar" data-tauri-drag-region>
+    <header class="bar" data-on-road data-tauri-drag-region>
       <div class="heading">
         <span class="title">{{ t("mail.nav") }}</span>
         <span class="subtitle">{{ subtitle }}</span>

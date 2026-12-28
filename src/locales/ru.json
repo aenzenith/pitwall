@@ -717,7 +717,7 @@
   "settings.extDownload": "Скачать .vsix",
   "settings.appearance": "Оформление",
   "settings.ground": "Фон",
-  "settings.groundHint": "В тёмной теме окно лежит на нём. В светлой теме страницы всегда лежат на простом фоне.",
+  "settings.groundHint": "Окно лежит на нём. На обзоре дорога видна всегда.",
   "settings.ground.scene": "Сцена",
   "settings.ground.frozen": "Застывший",
   "settings.ground.plain": "Простой",

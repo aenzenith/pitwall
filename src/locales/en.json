@@ -689,7 +689,7 @@
   "settings.extDownload": "Download .vsix",
   "settings.appearance": "Appearance",
   "settings.ground": "Ground",
-  "settings.groundHint": "In the dark theme the window stands on it. In the light theme the pages always stand on a plain ground.",
+  "settings.groundHint": "The window stands on it. The Overview always shows the road.",
   "settings.ground.scene": "Scene",
   "settings.ground.frozen": "Frozen",
   "settings.ground.plain": "Plain",

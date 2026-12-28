@@ -689,7 +689,7 @@
   "settings.extDownload": ".vsix laden",
   "settings.appearance": "Erscheinungsbild",
   "settings.ground": "Hintergrund",
-  "settings.groundHint": "Im dunklen Design steht das Fenster darauf. Im hellen Design stehen die Seiten immer auf einem schlichten Hintergrund.",
+  "settings.groundHint": "Das Fenster steht darauf. Die Übersicht zeigt die Straße immer.",
   "settings.ground.scene": "Szene",
   "settings.ground.frozen": "Standbild",
   "settings.ground.plain": "Schlicht",

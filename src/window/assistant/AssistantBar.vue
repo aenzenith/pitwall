@@ -28,6 +28,7 @@ import { look } from "../../lib/night/live";
 import { assistantModelOf } from "../../lib/agentParts";
 import { modelLabel } from "../../lib/start";
 import { api, snapshot } from "../../lib/store";
+import { resolvedTheme } from "../../lib/theme";
 import type { Agent, AssistantPast, CardEdit, WatchView } from "../../lib/types";
 import { agentOf, isAgent } from "../../lib/types";
 import ImageLightbox from "../board/ImageLightbox.vue";
@@ -93,10 +94,18 @@ watch(
   },
 );
 
-/** Over another page each box is a root of the kit's own, over the page (20) and under the terminal
- * panel (40): opaque, and the page's words masked under it, so none of them shows through. On the
- * Overview, with the road alone behind it, the whole is one root as the page is. */
-const over = computed(() => (props.overview ? {} : { "data-hroot": "window", "data-z": "30" }));
+/** Too narrow for the bar to stand between the Overview's columns (its 340px at least and their 600):
+ * it lies over them then. The page's own width, the sidebar out of it. */
+const narrow = ref(false);
+
+/** On the Overview with the dark road alone behind it, the whole is one root as the page is. */
+const bare = computed(() => props.overview && !narrow.value && resolvedTheme.value === "dark");
+
+/** Elsewhere each box is a root of the kit's own, over the page (20) and under the terminal panel
+ * (40): opaque, and the page's words masked under it, so none of them shows through. So it is over
+ * the Overview's columns in a narrow window, and over the light theme's road, where a bare field
+ * and its words were lost. */
+const over = computed(() => (bare.value ? {} : { "data-hroot": "window", "data-z": "30" }));
 
 /* ---------- the field ---------- */
 
@@ -1124,6 +1133,17 @@ watch(
 
 const root = ref<HTMLElement | null>(null);
 
+/* How wide the page is, for `narrow`. */
+let page: ResizeObserver | null = null;
+watch(root, (el) => {
+  page?.disconnect();
+  const host = el?.offsetParent;
+  if (!host) return;
+  page = new ResizeObserver(() => (narrow.value = host.clientWidth < 940));
+  page.observe(host);
+});
+onBeforeUnmount(() => page?.disconnect());
+
 /** A click outside the bar and its talk: on the Overview the talk folds as its arrow folds it (the
  * conversation kept, the bar or ⌘J bringing it back; the user's word, 13 Dec), on another page the
  * bar goes. A card waiting for the user keeps both until it is answered. */
@@ -1144,16 +1164,16 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
 
 <template>
   <Transition name="dl">
-  <div v-if="shown" ref="root" :class="['delta', { away: !overview }]" :data-hroot="overview ? 'page' : undefined" data-delta @dragenter="onDragEnter">
+  <div v-if="shown" ref="root" :class="['delta', { away: !overview }]" :data-hroot="bare ? 'page' : undefined" data-delta @dragenter="onDragEnter">
     <!-- The talk: what was said and done, and Delta's card. -->
     <Transition name="db" mode="out-in">
     <!-- Files dragged over the bar or its talk: where they land, in the talk's place. -->
-    <section v-if="dragging" class="drop" v-bind="over" :data-h="overview ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.attach.drop')">
+    <section v-if="dragging" class="drop" v-bind="over" :data-h="bare ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.attach.drop')">
       <Icon name="upload" :size="18" class="drop-i" />
       <span class="drop-t">{{ t("assistant.attach.drop") }}</span>
       <span class="drop-m">{{ t("assistant.attach.kinds") }}</span>
     </section>
-    <section v-else-if="talkShown" class="talk" v-bind="over" :data-h="overview ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.name')">
+    <section v-else-if="talkShown" class="talk" v-bind="over" :data-h="bare ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="10 10 10 10" data-hfade :aria-label="t('assistant.name')">
       <header class="th">
         <span class="tn">{{ t("assistant.name") }}</span>
         <span class="tm">{{ meta }}</span>
@@ -1267,7 +1287,7 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
     </section>
 
     <!-- What it can do from here, while its field is empty and has the keyboard. -->
-    <section v-else-if="sugShown" class="sugs" v-bind="over" :data-h="overview ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="8 8 8 8" data-hfade :aria-label="t('assistant.sug.head')">
+    <section v-else-if="sugShown" class="sugs" v-bind="over" :data-h="bare ? 'sheet' : 'pane'" data-top="flat" data-bend="none" data-cut="8 8 8 8" data-hfade :aria-label="t('assistant.sug.head')">
       <div class="sh">
         <span>{{ t("assistant.sug.head") }}</span>
         <span class="sp"></span>

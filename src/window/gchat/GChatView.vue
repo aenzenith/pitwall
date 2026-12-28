@@ -155,7 +155,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main ref="page" class="gc">
-    <header class="bar" data-tauri-drag-region>
+    <header class="bar" data-on-road data-tauri-drag-region>
       <div class="heading" data-tauri-drag-region><span class="title">{{ t("gchat.page") }}</span><span class="subtitle">{{ account ? [account.address, unread ? t("gchat.unread", { count: unread }) : ""].filter(Boolean).join(" · ") : t("gchat.notConnected") }}</span></div>
       <span class="grow" data-tauri-drag-region></span>
       <template v-if="account">

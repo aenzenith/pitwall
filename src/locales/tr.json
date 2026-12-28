@@ -687,7 +687,7 @@
   "settings.extDownload": ".vsix indir",
   "settings.appearance": "Görünüm",
   "settings.ground": "Zemin",
-  "settings.groundHint": "Koyu temada pencere bunun üstünde durur. Açık temada sayfalar her zaman sade bir zeminde durur.",
+  "settings.groundHint": "Pencere bunun üstünde durur. Genel bakışta yol her zaman görünür.",
   "settings.ground.scene": "Sahne",
   "settings.ground.frozen": "Donmuş",
   "settings.ground.plain": "Sade",

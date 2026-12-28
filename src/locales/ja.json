@@ -675,7 +675,7 @@
   "settings.extDownload": ".vsix をダウンロード",
   "settings.appearance": "外観",
   "settings.ground": "背景",
-  "settings.groundHint": "ダークテーマでは、ウィンドウはこの上に表示されます。ライトテーマでは、各ページは常に無地の背景に表示されます。",
+  "settings.groundHint": "ウィンドウはこの上に表示されます。概要には常に道路が表示されます。",
   "settings.ground.scene": "シーン",
   "settings.ground.frozen": "静止",
   "settings.ground.plain": "無地",

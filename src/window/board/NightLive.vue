@@ -99,7 +99,7 @@ async function act(what: string, run: () => Promise<unknown>): Promise<void> {
 
 <template>
   <div class="night-page">
-    <header class="night-bar" :data-tauri-drag-region="dragRegion">
+    <header class="night-bar" data-on-road :data-tauri-drag-region="dragRegion">
       <button type="button" class="night-back" data-h="btn" data-quiet :title="t('night.back')" :aria-label="t('night.back')" @click="nightOpen = false"><Icon name="back" :size="14" /></button>
       <div class="night-heading">
         <h1>{{ t(shift.begun ? "night.live.title" : "night.live.planned") }}</h1>

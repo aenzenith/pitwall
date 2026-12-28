@@ -158,7 +158,7 @@ const scanShown = ref<{ ecosystem: string; view: ScanView } | null>(null);
 
 <template>
   <section class="dep-detail" :aria-label="project.name">
-    <header class="dep-detail-head">
+    <header class="dep-detail-head" data-on-road>
       <div class="dep-detail-heading">
         <span class="dep-detail-title">
           <span class="dep-detail-name" :title="project.name">{{ project.name }}</span>

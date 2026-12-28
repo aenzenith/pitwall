@@ -28,7 +28,28 @@
   --run-text: #15803d; --bad: #d13b3b; --bad-text: #b42323; --warn: #c98a00; --warn-text: #9a6700; --lap: #4f6d96; --lap-text: #3f5a80; --idle: #8a919b;
   --focus: rgba(15, 17, 20, 0.75);
   --road-ink: #f2eeea; --road-strong: #fff; --road-faint: rgba(240, 242, 246, 0.82);
+  --on-road: #1b1e24; --on-road-soft: #2a2e36; --on-road-wait: #631c00; --on-road-bad: #6b0b0b;
   --glass: rgba(246, 247, 249, 0.8); --glass-edge: rgba(20, 24, 32, 0.12); --glass-hi: rgba(255, 255, 255, 0.6);
+}
+
+/* By day the panels' glass lets the dusk through, down to a mid grey: their fainter inks and the
+   states' words are a step deeper there than tokens.css's, 4.5:1 on that ground too. */
+:root:is([data-surface="main"], [data-surface="terminals"], [data-surface="canvas"])[data-theme="light"] {
+  --muted: #484f5a; --faint: #535a65; --dim: #535a65;
+  --text-muted: #484f5a; --text-subtle: #4c535e; --text-faint: #535a65; --text-link: #2766a9;
+  --run-text: #0e662e; --crash-text: #a82222; --bad-text: #a82222; --warn-text: #7a5100; --claude-text: #a5340a;
+}
+
+/* What lies right on the road by day, with no panel under it (a page's head, the Fuel page's agents
+   and foot: `data-on-road`): the dusk is a mid grey there, so its fainter words are nearly as dark as
+   the light ink. The road's own words on the Overview stay pale (the user's pick of 28 Nov). At night
+   these stay as every other word. */
+:root[data-surface="main"][data-theme="light"] [data-on-road] {
+  --muted: var(--on-road-soft); --faint: var(--on-road-soft); --dim: var(--on-road-soft);
+  --text-nav: var(--on-road-soft); --text-muted: var(--on-road-soft); --text-subtle: var(--on-road-soft); --text-faint: var(--on-road-soft);
+}
+:root[data-surface="main"][data-theme="light"] [data-on-road="low"] {
+  --on-road-soft: var(--on-road);
 }
 
 /* A window of the kit's own without the road (lib/hud/bare: the popover, the quick switcher): its

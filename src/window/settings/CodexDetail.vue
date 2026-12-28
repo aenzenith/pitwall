@@ -371,12 +371,13 @@ const checkHook = () =>
   font-family: var(--mono, var(--font-mono));
   font-size: 10px;
   font-weight: 600;
-  color: var(--strong);
+  /* Dark on the light in both themes: a pale one was lost in its glow. */
+  color: var(--bg-app);
   pointer-events: none;
 }
 
-.done .step-mark {
-  color: var(--run-text);
+:root[data-theme="light"] .step-mark {
+  color: var(--strong);
 }
 
 .command {

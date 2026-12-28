@@ -696,7 +696,7 @@
   "settings.extDownload": "Descargar .vsix",
   "settings.appearance": "Apariencia",
   "settings.ground": "Fondo",
-  "settings.groundHint": "En el tema oscuro, la ventana se apoya sobre él. En el tema claro, las páginas siempre se apoyan sobre un fondo liso.",
+  "settings.groundHint": "La ventana se apoya en él. En el Resumen siempre se ve la carretera.",
   "settings.ground.scene": "Escena",
   "settings.ground.frozen": "Congelado",
   "settings.ground.plain": "Liso",

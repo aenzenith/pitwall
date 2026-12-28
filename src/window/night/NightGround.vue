@@ -93,9 +93,11 @@ const onMotion = (event: MediaQueryListEvent): void => {
 
 const dark = computed(() => theme.value !== "light");
 
-/** A canvas at all: the Overview always (the day's road in the light theme); another page in the
- * dark theme unless the ground is plain. */
+/** A canvas at all: the Overview always; another page unless the ground is plain, in both themes. */
 const drawn = computed(() => onOverview.value || ground.value !== "plain");
+/** No road could be made on it (no WebGL 2): the ground is the plain one, the Overview's too. */
+const roadless = ref(false);
+const plain = computed(() => !drawn.value || roadless.value);
 
 /** The road moves by itself: the ground is a scene and the system doesn't ask for less motion.
  * Otherwise it is drawn as still frames, while the camera moves and when what it shows changes. */
@@ -232,10 +234,12 @@ function restored(): void {
 function make(target: HTMLCanvasElement): void {
   try {
     scene = new Scene(target, !dark.value);
+    roadless.value = false;
   } catch {
     // No WebGL 2, or a program that won't build: the plain night shows through. A context that was
     // made all the same is let go, with whatever the scene had built in it.
     scene = null;
+    roadless.value = true;
     target.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
     KIT.detach();
     return;
@@ -779,8 +783,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="box" :class="['night-ground', { day: !dark, overview: onOverview, plain: !drawn }]" aria-hidden="true">
-    <canvas v-if="drawn" :key="theme" ref="canvas" class="road"></canvas>
+  <div ref="box" :class="['night-ground', { day: !dark, overview: onOverview, plain }]" aria-hidden="true">
+    <canvas v-if="drawn" v-show="!roadless" :key="theme" ref="canvas" class="road"></canvas>
     <!-- The first run's road's words, in the Overview's own (its styles are the Overview page's). -->
     <div v-if="full && drawn" class="overview setup-words"><div ref="wordsLayer" class="lbls on"></div></div>
     <div class="vign"></div>
@@ -790,8 +794,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* Behind everything in the window (z-index -1 in the root's stacking context: the shell isn't
-   one), above the body's own ground. The main window's dark theme stands on it; the light theme
-   only on the Overview, where it draws the day's road. */
+   one), above the body's own ground. The main window stands on it in both themes, the light one's
+   road being the dusk's. */
 .night-ground {
   position: absolute;
   inset: 0;
@@ -809,6 +813,17 @@ onBeforeUnmount(() => {
 :root[data-surface="main"][data-theme="light"] .night-ground {
   display: block;
   background: #4a4f5c;
+}
+
+/* The light theme's plain ground is a light one: its pages' dark words lie right on it, and the dusk's
+   grey is the Overview's alone. */
+:root[data-surface="main"][data-theme="light"] .night-ground.plain {
+  background: linear-gradient(180deg, #e3e6eb 0, #d9dce2 100%);
+}
+
+.night-ground.day.plain .vign,
+.night-ground.day.plain .scrim {
+  display: none;
 }
 
 .road {

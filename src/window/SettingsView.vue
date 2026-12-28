@@ -26,7 +26,7 @@ import { canvasHost } from "../lib/invoke";
 import { api, now, snapshot, update } from "../lib/store";
 import { tabKey } from "../lib/tabs";
 import { IDLES, motionIn } from "../lib/night/rest";
-import { groundIn, resolveLook, resolvedTheme } from "../lib/theme";
+import { groundIn, resolveLook } from "../lib/theme";
 import { DOUBLE_CLICKS, doubleClickAgent, readTerminal, type DoubleClick, type TerminalSettings } from "../lib/terminalSettings";
 import { agentCan, agentOn, agents } from "../lib/agents";
 import type { Agent, AgentDetail, ExtensionStatus, Ground, Look, OpenTarget, RoadMotion, SessionsAtQuit, Settings, Theme } from "../lib/types";
@@ -1829,9 +1829,9 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
               </button>
             </span>
           </div>
-          <!-- The dark theme's alone: in the light one it can't be picked, the ground there is plain.
-               Under Performans the road never moves, so its scene can't be picked either. -->
-          <div :class="['hook', { off: resolvedTheme === 'light' }]">
+          <!-- In both themes: by day the road is the dusk's. Under Performans it never moves, so its
+               scene can't be picked. -->
+          <div class="hook">
             <div class="hook-text">
               <span id="ground-mode">{{ t("settings.ground") }}</span>
               <small>{{ t("settings.groundHint") }}</small>
@@ -1842,7 +1842,7 @@ const roadMoves = computed(() => groundShown.value === "scene" && !reduced.value
                 :key="choice.id"
                 type="button"
                 :aria-pressed="groundShown === choice.id"
-                :disabled="resolvedTheme === 'light' || (lookShown === 'performance' && choice.id === 'scene')"
+                :disabled="lookShown === 'performance' && choice.id === 'scene'"
                 @click="setGround(choice.id)"
               >
                 {{ t(choice.label) }}

@@ -1,67 +1,25 @@
 {
-  "since": "1.52.0",
+  "since": "1.53.0",
   "notes": [
     {
       "kind": "new",
       "title": {
-        "en": "Google Chat in Pitwall",
-        "tr": "Google Chat Pitwall'da",
-        "de": "Google Chat in Pitwall",
-        "es": "Google Chat en Pitwall",
-        "ru": "Google Chat в Pitwall",
-        "ja": "PitwallでGoogle Chat",
-        "zh-Hans": "Google Chat 来到 Pitwall"
+        "en": "Pick the ground in the light theme too",
+        "tr": "Zemin artık açık temada da seçiliyor",
+        "de": "Hintergrund auch im hellen Design wählbar",
+        "es": "El fondo también se elige en el tema claro",
+        "ru": "Фон теперь можно выбрать и в светлой теме",
+        "ja": "ライトテーマでも背景を選べます",
+        "zh-Hans": "浅色主题也能选背景了"
       },
       "body": {
-        "en": "Sign in with Google and your spaces, direct messages and threads open beside your projects, files, emoji and Meet links included. Link a chat to a project and its agents can write there once you say yes.",
-        "tr": "Google ile giriş yap; alanların, direkt mesajların ve konuların projelerinin yanında açılsın. Dosya, emoji ve Meet bağlantısı da gönderirsin. Bir sohbeti projeye bağlarsan ajanları oraya senin onayınla yazabilir.",
-        "de": "Melde dich mit Google an, und deine Gruppenbereiche, Direktnachrichten und Threads öffnen sich neben deinen Projekten, samt Dateien, Emojis und Meet-Links. Verknüpfst du einen Chat mit einem Projekt, dürfen dessen Agenten dort schreiben, sobald du Ja sagst.",
-        "es": "Inicia sesión con Google y tus espacios, mensajes directos e hilos se abren junto a tus proyectos, con archivos, emojis y enlaces de Meet. Si vinculas un chat a un proyecto, sus agentes pueden escribir en él cuando tú lo apruebes.",
-        "ru": "Войдите через Google, и пространства, личные сообщения и цепочки откроются рядом с проектами, вместе с файлами, эмодзи и ссылками Meet. Свяжите чат с проектом, и его агенты смогут писать туда с вашего согласия.",
-        "ja": "Googleでサインインすると、スペース、ダイレクト メッセージ、スレッドをプロジェクトのそばで開けます。ファイル、絵文字、Meetのリンクも送れます。チャットをプロジェクトに関連付ければ、エージェントもあなたの確認後にそこへ書き込めます。",
-        "zh-Hans": "用 Google 登录后，聊天室、私信和消息串就在项目旁边打开，文件、表情和 Meet 链接也都能发。把聊天关联到项目后，项目里的智能体经你同意就能在那里发言。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "File links in the chat open",
-        "tr": "Sohbetteki dosya bağlantıları açılıyor",
-        "de": "Dateilinks im Chat öffnen sich",
-        "es": "Los enlaces a archivos del chat se abren",
-        "ru": "Ссылки на файлы в чате открываются",
-        "ja": "チャットのファイルリンクが開くように",
-        "zh-Hans": "对话里的文件链接可以打开了"
-      },
-      "body": {
-        "en": "Some links to your project's files showed as raw text in an answer. Now you can click them, and the file opens in your editor.",
-        "tr": "Yanıtlardaki bazı dosya bağlantıları düz metin olarak görünüyordu. Artık tıklayınca dosya editöründe açılıyor.",
-        "de": "Manche Links zu deinen Projektdateien standen als roher Text in der Antwort. Jetzt klickst du darauf und die Datei öffnet sich in deinem Editor.",
-        "es": "Algunos enlaces a archivos del proyecto salían como texto sin formato. Ahora haces clic y el archivo se abre en tu editor.",
-        "ru": "Некоторые ссылки на файлы проекта показывались в ответе простым текстом. Теперь по ним можно нажать, и файл откроется в вашем редакторе.",
-        "ja": "回答の中で、プロジェクトのファイルへのリンクがそのままの文字で表示されることがありました。今はクリックするとエディタで開きます。",
-        "zh-Hans": "回答里有些指向项目文件的链接会显示成原始文本。现在点一下，文件就会在编辑器里打开。"
-      }
-    },
-    {
-      "kind": "fix",
-      "title": {
-        "en": "A stopped command runs again right away",
-        "tr": "Durdurulan komutun yeniden çalışmaması düzeltildi",
-        "de": "Ein gestoppter Befehl startet sofort wieder",
-        "es": "Un comando detenido vuelve a ejecutarse al momento",
-        "ru": "Остановленную команду можно сразу запустить снова",
-        "ja": "停止したコマンドをすぐにまた実行できるように",
-        "zh-Hans": "停止的命令可以马上再运行了"
-      },
-      "body": {
-        "en": "If you stopped pitwall run with ^C and ran it again at once, it could say the command was still running. Now it simply starts.",
-        "tr": "pitwall run ile çalışan komutu ^C ile durdurup hemen yeniden çalıştırınca bazen hâlâ çalıştığı söyleniyordu. Artık doğrudan başlıyor.",
-        "de": "Wer pitwall run mit ^C stoppte und gleich noch einmal startete, bekam manchmal zu lesen, der Befehl laufe noch. Jetzt startet er einfach.",
-        "es": "Si parabas pitwall run con ^C y lo lanzabas otra vez enseguida, a veces decía que el comando seguía en marcha. Ahora arranca sin más.",
-        "ru": "Если остановить pitwall run через ^C и тут же запустить снова, иногда появлялось сообщение, что команда ещё выполняется. Теперь она просто запускается.",
-        "ja": "pitwall run を ^C で止めてすぐに実行し直すと、まだ実行中と表示されることがありました。今はそのまま始まります。",
-        "zh-Hans": "用 ^C 停止 pitwall run 后马上再运行，有时会提示命令仍在运行。现在会直接启动。"
+        "en": "Every page can stand on the road by day, or on a plain light ground. Words on it are darker and easier to read.",
+        "tr": "Açık temada da her sayfa yolun üstünde ya da sade, açık bir zeminde durabilir. Üstündeki yazılar da koyulaştı, daha rahat okunuyor.",
+        "de": "Auch im hellen Design stehen alle Seiten auf der Straße oder auf einem schlichten hellen Grund. Die Schrift darauf ist dunkler und besser lesbar.",
+        "es": "En el tema claro, las páginas también pueden ir sobre la carretera o sobre un fondo claro y liso. El texto es más oscuro y se lee mejor.",
+        "ru": "В светлой теме страницы тоже могут лежать на дороге или на простом светлом фоне. Текст стал темнее и читается легче.",
+        "ja": "ライトテーマでも、各ページを道路の上にも明るい無地の上にも表示できます。文字も濃くなり、読みやすくなりました。",
+        "zh-Hans": "浅色主题下，页面也能放在道路上，或放在纯净的浅色背景上。上面的文字更深，也更好读。"
       }
     }
   ]

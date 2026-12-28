@@ -403,7 +403,7 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
 <template>
   <div ref="root" :class="['fuel', { stale }]">
     <!-- Its heading and free space drag the window; the refresh button stays clickable. -->
-    <header class="bar" :data-tauri-drag-region="dragRegion">
+    <header class="bar" data-on-road :data-tauri-drag-region="dragRegion">
       <div class="heading">{{ t("fuel.title") }}</div>
       <!-- With more than one account: the one in use, and the panel of them all. With more than one
            agent it goes beside the agent picker. -->
@@ -432,10 +432,10 @@ const paceOut = (element: Element, done: () => void): void => fold(element, fals
       <div ref="scroller" class="scroll" @scroll.passive="measureShade">
         <div class="content">
           <!-- The Claude plan, top left on the page's ground, behind Claude's mark. -->
-          <div v-if="!multi && limits?.plan" class="plan"><ClaudeLogo :size="32" />{{ t("fuel.plan", { plan: limits.plan }) }}</div>
+          <div v-if="!multi && limits?.plan" class="plan" data-on-road><ClaudeLogo :size="32" />{{ t("fuel.plan", { plan: limits.plan }) }}</div>
           <!-- With more than one agent: each by its mark and name, the picked one bright; beside
                them the picked one's account in use with its plan, opening its accounts. -->
-          <div v-else-if="multi" class="agents">
+          <div v-else-if="multi" class="agents" data-on-road>
             <span class="picker" data-h="seg" role="group" :aria-label="t('fuel.agents')">
               <button v-for="each in fuelAgents" :key="each" type="button" :class="['pick', { on: each === agent }]" :aria-pressed="each === agent" @click="pick(each)">
                 <span class="pick-mark"><AgentMark :agent="each" :size="13" /></span>{{ agentName(each) }}

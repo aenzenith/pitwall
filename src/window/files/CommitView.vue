@@ -190,6 +190,15 @@ watch(
   color: var(--run);
 }
 
+/* By day a letter takes its state's word: the marks' livelier colours are too pale for one. */
+:root[data-theme="light"] .m-mod .letter {
+  color: var(--warn-text);
+}
+
+:root[data-theme="light"] .m-new .letter {
+  color: var(--run-text);
+}
+
 .m-bad .name {
   color: var(--crash-text);
   text-decoration: line-through;

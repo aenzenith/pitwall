@@ -189,8 +189,14 @@ const clock = (at: number): string => clockText(at, language.value);
   color: var(--text);
 }
 
+/* Done: its ground alone steps back, its name stays read. */
 .block.over {
-  opacity: 0.55;
+  background: color-mix(in srgb, var(--tone) 40%, transparent);
+}
+
+.block.over,
+:root[data-theme="light"] .block.over {
+  color: var(--text);
 }
 
 .block.wait {

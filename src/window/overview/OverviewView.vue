@@ -4592,9 +4592,21 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 }
 
 /* The light theme's road is a dusk (G2 Alacakaranlık, the user's pick of 28 Nov): the words that
-   stand on the road and the sky are pale over a soft shadow, as at night; its chips are frosted
-   white with the light theme's ink, lit by their light. The panels keep their white glass. */
-:root[data-theme="light"] .overview .gbar,
+   stand on the road are pale over a soft shadow, as at night; its chips are frosted white with the
+   light theme's ink, lit by their light. The panels keep their white glass. The bar lies over the
+   sky, a mid grey pale words are lost on: it takes the ink of what lies right on the road
+   (styles/hud.css; the user's word, 28 Dec). */
+:root[data-theme="light"] .overview .gbar {
+  --ov-ink: var(--on-road);
+  --ov-strong: var(--text-strong);
+  --ov-soft: var(--on-road-soft);
+  --ov-muted: var(--on-road-soft);
+  --ov-faint: var(--on-road-soft);
+  --ov-dim: var(--on-road-soft);
+  --ov-line: rgba(15, 17, 20, 0.2);
+  --ov-fill: rgba(15, 17, 20, 0.06);
+}
+
 :root[data-theme="light"] .overview .fhint,
 :root[data-theme="light"] .overview .none,
 :root[data-theme="light"] .overview .lbls {
@@ -4608,9 +4620,6 @@ html:not(.h-gl) .overview .pill.mailp:hover {
   --ov-fill: rgba(255, 255, 255, 0.1);
 }
 
-:root[data-theme="light"] .overview .gbar .tt,
-:root[data-theme="light"] .overview .pill,
-:root[data-theme="light"] .overview .hzr .read,
 :root[data-theme="light"] .overview .fhint,
 :root[data-theme="light"] .overview .none,
 :root[data-theme="light"] .overview .lb.nw,
@@ -4621,11 +4630,11 @@ html:not(.h-gl) .overview .pill.mailp:hover {
 }
 
 :root[data-theme="light"] .overview .pill.hot {
-  color: #ffc08f;
+  color: var(--on-road-wait);
 }
 
 :root[data-theme="light"] .overview .pill .crt {
-  color: #ffb0b0;
+  color: var(--on-road-bad);
 }
 
 :root[data-theme="light"] .overview .lb.dry {

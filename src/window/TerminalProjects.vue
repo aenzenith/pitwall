@@ -582,6 +582,10 @@ defineExpose({ focus, clear });
   color: var(--off);
 }
 
+:root[data-theme="light"] .group .count {
+  color: var(--faint);
+}
+
 :lang(zh) .group .label,
 :lang(ja) .group .label {
   letter-spacing: 0;

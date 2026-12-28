@@ -673,7 +673,7 @@ onMounted(() => {
 <template>
   <div class="sessions">
     <!-- Its heading and free space drag the window; the days and the search box stay clickable. -->
-    <header class="bar" :data-tauri-drag-region="dragRegion">
+    <header class="bar" data-on-road :data-tauri-drag-region="dragRegion">
       <div class="heading">
         <span class="title">{{ t("sessions.title") }}</span>
         <!-- The days picked taking longer than a second to come: said here, while the sheets keep

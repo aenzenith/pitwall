@@ -355,7 +355,7 @@ watch(visible, (on) => {
 <template>
   <main class="deps">
     <!-- Its heading and free space drag the window; the search box and buttons stay clickable. -->
-    <header class="deps-bar" :data-tauri-drag-region="dragRegion">
+    <header class="deps-bar" data-on-road :data-tauri-drag-region="dragRegion">
       <div class="deps-heading">
         <span class="deps-title">{{ t("deps.title") }}</span>
         <span class="deps-subtitle">{{ tab === "disk" ? (cleanError ?? diskSubtitle) : deps ? subtitle : "" }}</span>
@@ -389,7 +389,7 @@ watch(visible, (on) => {
     </header>
 
     <!-- The tabs and the language menu. -->
-    <div class="deps-filters">
+    <div class="deps-filters" data-on-road>
       <div role="tablist" class="deps-tabs" data-h="seg" :aria-label="t('deps.filters')">
         <button
           v-for="(item, i) in TABS"

@@ -456,6 +456,10 @@ svg {
   color: var(--tone);
 }
 
+:root[data-theme="light"] .ticks > span.now {
+  color: color-mix(in srgb, var(--tone) 60%, var(--ink));
+}
+
 /* As the counts come in (the frame stands already): today's line is drawn from the left, what
    stands under it comes up, now's point and its gap last. */
 .draw {

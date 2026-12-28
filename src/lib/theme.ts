@@ -70,8 +70,7 @@ export function groundIn(ground: Ground | undefined, look: Look | undefined): Gr
 /**
  * What the main window stands on (window/night/NightGround), Settings › Appearance's Zemin: the road
  * in motion, a still frame of it, or a plain night; never in motion while the look is Performans.
- * The dark theme's only: the light one always stands on its own plain ground, and the Overview
- * draws the day's road over it.
+ * In both themes, the light one's road being the dusk's; the Overview draws it whatever is picked.
  */
 export const ground = computed<Ground>(() => groundIn(snapshot.value?.settings.ground, snapshot.value?.settings.look));
 

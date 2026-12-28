@@ -312,7 +312,7 @@ function move(moved: string, beside: string, after: boolean): void {
 <template>
   <main class="laps">
     <!-- Its heading and free space drag the window; the buttons stay clickable. -->
-    <header class="laps-bar" :data-tauri-drag-region="dragRegion">
+    <header class="laps-bar" data-on-road :data-tauri-drag-region="dragRegion">
       <div class="heading">
         <span class="title">{{ t("laps.title") }}</span>
         <span class="subtitle">{{ subtitle }}</span>

@@ -994,7 +994,7 @@ const ghostStyle = computed(() =>
   <div v-else class="board-page">
     <!-- Two rows, as the Garage's head: the title with what adds cards, then what picks the cards
          shown. Their headings and free space drag the window; the controls stay clickable. -->
-    <header class="board-bar" :data-tauri-drag-region="dragRegion">
+    <header class="board-bar" data-on-road :data-tauri-drag-region="dragRegion">
       <div class="board-heading">
         <span class="board-title">{{ t("board.title") }}</span>
         <span class="board-subtitle">{{ subtitle }}</span>
@@ -1015,7 +1015,7 @@ const ghostStyle = computed(() =>
     </header>
 
     <!-- The project and the search at the left, the days and the views at the right. -->
-    <div class="board-filters" :data-tauri-drag-region="dragRegion">
+    <div class="board-filters" data-on-road :data-tauri-drag-region="dragRegion">
       <ProjectPicker :projects="projects" :scope="scope" :waits="waits" label="board.pickerLabel" short @pick="show" />
       <label class="board-search" data-h="field">
         <Icon name="search" :size="13" />

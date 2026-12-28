@@ -675,7 +675,7 @@
   "settings.extDownload": "下载 .vsix",
   "settings.appearance": "外观",
   "settings.ground": "背景",
-  "settings.groundHint": "深色主题下，窗口显示在它之上。浅色主题下，各页面始终显示在纯色背景上。",
+  "settings.groundHint": "窗口显示在它之上。概览始终显示道路。",
   "settings.ground.scene": "场景",
   "settings.ground.frozen": "静止",
   "settings.ground.plain": "纯色",
