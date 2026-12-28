@@ -92,6 +92,9 @@ pub(crate) const OTHER_VERSION: &str =
 /// `OTHER_VERSION` to a Codex session.
 pub(crate) const CODEX_OTHER_VERSION: &str =
     "Pitwall and this session's line to it are of different versions: the app was updated since the session began. Ask the user to start a new Codex session.";
+/// `OTHER_VERSION` to an Antigravity session.
+pub(crate) const ANTIGRAVITY_OTHER_VERSION: &str =
+    "Pitwall and this session's line to it are of different versions: the app was updated since the session began. Ask the user to start a new Antigravity session.";
 
 /// One thing Claude can ask of Pitwall.
 pub struct Tool {
@@ -1285,7 +1288,13 @@ fn call(file: Option<&Path>, tool: &str, args: Value, pilot: bool) -> Reply {
         });
     };
     if endpoint.v != ENDPOINT_VERSION {
-        return Reply::refused(if for_codex() { CODEX_OTHER_VERSION } else { OTHER_VERSION });
+        return Reply::refused(if for_codex() {
+            CODEX_OTHER_VERSION
+        } else if for_antigravity() {
+            ANTIGRAVITY_OTHER_VERSION
+        } else {
+            OTHER_VERSION
+        });
     }
 
     match ask(&endpoint, tool, args, pilot) {

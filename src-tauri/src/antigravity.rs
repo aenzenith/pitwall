@@ -507,7 +507,11 @@ impl AgentWatch for AntigravityWatch {
         let book = self.book();
         let now = now_ms();
         let recent = now.saturating_sub(WORKING_WINDOW_MS);
-        self.convs.retain(|_, conv| now.saturating_sub(conv.last) < EVENT_MAX_AGE_MS);
+        // One idle for a day whose `agy` still runs (or can't be told) stays tied to it, as Codex's do.
+        let running = &self.running;
+        self.convs.retain(|id, conv| {
+            now.saturating_sub(conv.last) < EVENT_MAX_AGE_MS || (conv.ppid.is_some() && running.as_ref().is_none_or(|running| running.contains(id)))
+        });
 
         let mut by_project: HashMap<String, Vec<SessionState>> = HashMap::new();
         let mut others = Vec::new();
@@ -646,6 +650,23 @@ mod tests {
         let since = of(&scan).since;
         watch.apply_events(vec![event("Stop", ROOT, now - 5, "fullyIdle=true\n")]);
         assert_eq!(of(&watch.evaluate()).since, since);
+    }
+
+    /// A conversation idle for over a day stays tied while its `agy` runs, or can't be told; it
+    /// goes once the process does.
+    #[test]
+    fn a_conversation_whose_process_runs_is_never_forgotten() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut watch = watch(tmp.path());
+        watch.apply_events(vec![event("SessionStart", ROOT, now_ms() - EVENT_MAX_AGE_MS - 60_000, "")]);
+        for running in [None, Some(HashSet::from([ROOT.to_string()]))] {
+            watch.set_running(running);
+            watch.evaluate();
+            assert_eq!(watch.tied().len(), 1);
+        }
+        watch.set_running(Some(HashSet::new()));
+        watch.evaluate();
+        assert!(watch.tied().is_empty());
     }
 
     /// A dialog its tab shows waits, and the user's Esc ends the turn quietly; a word that only

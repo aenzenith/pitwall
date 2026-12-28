@@ -1493,7 +1493,12 @@ impl CodexWatch {
         let recent = now.saturating_sub(WORKING_WINDOW_MS);
         let (midnight, _, _) = crate::clock::local_day(now);
         self.note_homes();
-        self.hooked.retain(|_, session| now.saturating_sub(session.last) < EVENT_MAX_AGE_MS);
+        // One idle for a day whose process still runs (or can't be told) stays tied to it: let go,
+        // a click would open it a second time and nothing could be sent to its tab.
+        let running = &self.running;
+        self.hooked.retain(|id, session| {
+            now.saturating_sub(session.last) < EVENT_MAX_AGE_MS || (session.ppid.is_some() && running.as_ref().is_none_or(|running| running.contains(id)))
+        });
         let names = self.names();
         let Self { rollouts, hooked, listed, alone, running, .. } = self;
 
@@ -2216,6 +2221,29 @@ pub(crate) mod tests {
         heard("SessionEnd");
         watch.scan(&listed);
         assert_eq!(watch.hook_word(CLI_ID), None);
+    }
+
+    /// A session idle for over a day stays tied while its process runs, or can't be told: let go, a
+    /// click would open it a second time. It goes once the process does.
+    #[test]
+    fn a_session_whose_process_runs_is_never_forgotten() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path().join("codex");
+        let registry = tmp.path().join("registry");
+        event(&registry.join("codex-events"), &["event=SessionStart", &format!("session_id={CLI_ID}"), "source=startup", &format!("cwd={PROJECT}"), "ppid=4242"]);
+        let mut watch = CodexWatch::new(home.clone(), &registry);
+        watch.set_homes(vec![home]);
+        watch.scan(&[PROJECT.to_string()]);
+        watch.hooked.get_mut(CLI_ID).unwrap().last = now_ms() - EVENT_MAX_AGE_MS - 60_000;
+
+        for running in [None, Some(HashSet::from([CLI_ID.to_string()]))] {
+            watch.set_running(running);
+            watch.evaluate();
+            assert_eq!(watch.tied().iter().map(|tie| (tie.id.as_str(), tie.ppid)).collect::<Vec<_>>(), [(CLI_ID, 4242)]);
+        }
+        watch.set_running(Some(HashSet::new()));
+        watch.evaluate();
+        assert!(watch.tied().is_empty());
     }
 
     /// A turn the rollout tells of and the hook doesn't (its entries taken out or turned off while

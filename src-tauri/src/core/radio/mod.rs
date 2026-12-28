@@ -496,6 +496,8 @@ impl Core {
             self.radio_call(&Caller { cwd: call.cwd, ppid: call.ppid }, &call.tool, &call.args)
         } else if self.radio_codex_parent(call.ppid).is_some() {
             Reply::refused(mcp::CODEX_OTHER_VERSION)
+        } else if self.radio_antigravity_parent(call.ppid).is_some() {
+            Reply::refused(mcp::ANTIGRAVITY_OTHER_VERSION)
         } else {
             Reply::refused(mcp::OTHER_VERSION)
         };

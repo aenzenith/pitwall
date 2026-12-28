@@ -349,9 +349,10 @@ fn stand_idle(scan: &mut crate::claude::ScanResult, resting: &HashMap<String, u6
 /// The finished turns looked at in their own session's tab (`Core::mark_session_seen`), seen in
 /// `scan` as a look at their project would see them: those sessions are idle, and a project they
 /// were in waits and works by its other sessions. A turn that finished after the look, and any
-/// prompt, still waits. A look a day old is forgotten.
+/// prompt, still waits. A look a day old is forgotten once its session is no longer there: one
+/// idle for days would wait on you anew.
 fn looked_at(scan: &mut crate::claude::ScanResult, looked: &mut HashMap<String, u64>, now: u64) {
-    looked.retain(|_, at| now.saturating_sub(*at) < crate::claude::EVENT_MAX_AGE_MS);
+    looked.retain(|id, at| now.saturating_sub(*at) < crate::claude::EVENT_MAX_AGE_MS || scan.sessions.iter().chain(&scan.others).any(|session| &session.id == id));
     if looked.is_empty() {
         return;
     }

@@ -260,7 +260,7 @@ impl Core {
     /// Whether the server that calls was started by Antigravity (its parent is `agy`). A Claude
     /// Code session's own pid among those read already is Claude's without a look;
     /// None when the process table can't be read.
-    fn radio_antigravity_parent(&self, ppid: u32) -> Option<bool> {
+    pub(super) fn radio_antigravity_parent(&self, ppid: u32) -> Option<bool> {
         if ppid == 0 || self.running_cached().is_some_and(|running| running.values().any(|run| run.pid == ppid)) {
             return Some(false);
         }
