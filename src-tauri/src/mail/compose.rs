@@ -346,6 +346,23 @@ mod tests {
         assert!(!parsed.markdown.contains("-- \nAda"), "a draft takes no signature");
     }
 
+    /// The sender's name is the user's own text: no line of it becomes a header, and letters past
+    /// ASCII come through as written.
+    #[test]
+    fn a_senders_name_adds_no_header() {
+        let sent = |name: &str| build(&Outgoing { from: addr(name, "ada@acme.com"), ..outgoing() }, false).unwrap().bytes;
+        for name in ["Ada\r\nBcc: spy@example.org", "Ada\nBcc: spy@example.org", "Ada\u{0}\rBcc: spy@example.org", "Ada\" <spy@example.org>, \"x"] {
+            let bytes = sent(name);
+            assert!(!header_block(&bytes).lines().any(|line| line.to_ascii_lowercase().starts_with("bcc:")), "{name:?}");
+            let message = MessageParser::new().parse(&bytes).unwrap();
+            let from: Vec<_> = message.from().unwrap().mailboxes().filter_map(|each| each.address()).collect();
+            assert_eq!(from, ["ada@acme.com"], "{name:?}");
+        }
+        let bytes = sent("Mustafa Sarı 🏁");
+        assert!(header_block(&bytes).is_ascii());
+        assert_eq!(MessageParser::new().parse(&bytes).unwrap().from().unwrap().first().unwrap().name(), Some("Mustafa Sarı 🏁"));
+    }
+
     #[test]
     fn raw_html_in_markdown_is_escaped_in_the_html_part() {
         let sent = build(&outgoing(), false).unwrap();

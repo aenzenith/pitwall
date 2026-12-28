@@ -5694,6 +5694,8 @@
   "mail.add.note.appPassword": "Bu sağlayıcıda normal parolan çalışmaz. Hesabının güvenlik ayarlarında bir uygulama parolası oluşturup onu yaz.",
   "mail.add.note.icloud": "Apple hesabında uygulamaya özel bir parola oluşturup onu yaz.",
   "mail.add.test": "Dene ve ekle",
+  "mail.add.sender": "Gönderen adı",
+  "mail.add.senderHint": "Gönderdiğin postalarda karşı taraf bu adı görür. Boş bırakırsan yalnız adresin görünür.",
   "mail.rule.from": "Gönderen",
   "mail.rule.domain": "Alan adı",
   "mail.rule.to": "Alıcı",

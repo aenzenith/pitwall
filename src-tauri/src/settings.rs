@@ -460,7 +460,11 @@ pub struct MailAccount {
     /// Letters, digits and `-` (`core::mail::is_account_id`): the keyring item's user, and a part
     /// of each message's id.
     pub id: String,
+    /// What Pitwall's own lists call it; never sent (`sender` is).
     pub name: String,
+    /// The user's name in what is sent, beside the address; empty, the address goes alone.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sender: String,
     pub address: String,
     pub provider: MailProvider,
     pub on: bool,
@@ -477,7 +481,7 @@ pub struct MailAccount {
 
 impl Default for MailAccount {
     fn default() -> Self {
-        Self { id: String::new(), name: String::new(), address: String::new(), provider: MailProvider::Imap, on: true, imap: None, smtp: None, user: String::new(), signature: String::new() }
+        Self { id: String::new(), name: String::new(), sender: String::new(), address: String::new(), provider: MailProvider::Imap, on: true, imap: None, smtp: None, user: String::new(), signature: String::new() }
     }
 }
 

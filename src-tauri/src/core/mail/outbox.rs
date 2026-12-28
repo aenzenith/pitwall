@@ -378,7 +378,8 @@ impl Post for Engine {
 /// kept).
 pub(super) fn outgoing(account: &MailAccount, draft: &MailDraft, attachments: Vec<Attachment>, in_reply_to: Option<String>, references: Vec<String>) -> Outgoing {
     Outgoing {
-        from: Addr { name: account.name.clone(), address: account.address.clone() },
+        // The account's own name ("İş") is the user's label for it, and stays here.
+        from: Addr { name: account.sender.clone(), address: account.address.clone() },
         to: draft.to.clone(),
         cc: draft.cc.clone(),
         bcc: draft.bcc.clone(),

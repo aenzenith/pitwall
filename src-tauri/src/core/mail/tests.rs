@@ -36,6 +36,7 @@ fn account() -> MailAccount {
     MailAccount {
         id: ACCOUNT.into(),
         name: "İş".into(),
+        sender: String::new(),
         address: ADDRESS.into(),
         provider: MailProvider::Imap,
         on: true,

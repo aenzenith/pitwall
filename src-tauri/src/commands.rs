@@ -3259,15 +3259,16 @@ pub fn mail_preset(state: State<'_, AppState>, address: String) -> crate::core::
 
 /// An account with a password: its IMAP and SMTP logins tried first, nothing kept when they fail.
 #[tauri::command]
-pub async fn mail_account_add_imap(app: AppHandle, name: String, address: String, user: String, password: String, imap: crate::mail::Server, smtp: crate::mail::Server) -> Result<crate::core::MailAccountView, Problem> {
-    let form = crate::core::ImapForm { name, address, user, password, imap, smtp };
+#[allow(clippy::too_many_arguments)]
+pub async fn mail_account_add_imap(app: AppHandle, name: String, sender: String, address: String, user: String, password: String, imap: crate::mail::Server, smtp: crate::mail::Server) -> Result<crate::core::MailAccountView, Problem> {
+    let form = crate::core::ImapForm { name, sender, address, user, password, imap, smtp };
     mail_off_thread(app, move |core| core.mail_account_add_imap(form)).await
 }
 
 /// An account signed in with Google or Microsoft in the browser (5 minutes at most).
 #[tauri::command]
-pub async fn mail_account_add_oauth(app: AppHandle, provider: crate::settings::MailProvider, name: String) -> Result<crate::core::MailAccountView, Problem> {
-    mail_off_thread(app, move |core| core.mail_account_add_oauth(provider, &name)).await
+pub async fn mail_account_add_oauth(app: AppHandle, provider: crate::settings::MailProvider, name: String, sender: String) -> Result<crate::core::MailAccountView, Problem> {
+    mail_off_thread(app, move |core| core.mail_account_add_oauth(provider, &name, &sender)).await
 }
 
 #[tauri::command]
@@ -3275,7 +3276,7 @@ pub fn mail_oauth_cancel(state: State<'_, AppState>) {
     state.core.mail_oauth_cancel();
 }
 
-/// An account's name, signature, switch, servers or login name: given as `patch`, or each as an
+/// An account's name, sender's name, signature, switch, servers or login name: given as `patch`, or each as an
 /// argument of its own.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
@@ -3284,6 +3285,7 @@ pub async fn mail_account_edit(
     id: String,
     patch: Option<crate::core::AccountPatch>,
     name: Option<String>,
+    sender: Option<String>,
     signature: Option<String>,
     on: Option<bool>,
     imap: Option<crate::mail::Server>,
@@ -3293,6 +3295,7 @@ pub async fn mail_account_edit(
     let given = patch.unwrap_or_default();
     let patch = crate::core::AccountPatch {
         name: name.or(given.name),
+        sender: sender.or(given.sender),
         signature: signature.or(given.signature),
         on: on.or(given.on),
         imap: imap.or(given.imap),

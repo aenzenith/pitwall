@@ -14,6 +14,7 @@ const SIGN_IN_MOST: Duration = Duration::from_secs(5 * 60);
 #[serde(rename_all = "camelCase")]
 pub struct ImapForm {
     pub name: String,
+    pub sender: String,
     pub address: String,
     pub user: String,
     pub password: String,
@@ -87,6 +88,7 @@ impl Core {
         let account = MailAccount {
             id: crate::start::new_uuid(),
             name: if name.is_empty() { address.clone() } else { name },
+            sender: one_line(&form.sender, 80),
             address,
             provider: MailProvider::Imap,
             on: true,
@@ -117,7 +119,7 @@ impl Core {
 
     /// An account signed in with Google or Microsoft: its refresh token into the keyring, its
     /// access token kept in memory.
-    pub fn mail_account_add_oauth(self: &Arc<Self>, provider: MailProvider, name: &str) -> Result<MailAccountView, Problem> {
+    pub fn mail_account_add_oauth(self: &Arc<Self>, provider: MailProvider, name: &str, sender: &str) -> Result<MailAccountView, Problem> {
         let kind = watch::provider_of(provider).ok_or(Problem::Refused)?;
         let tokens = self.mail_sign_in(kind, None)?;
         let address = tokens.email.as_deref().and_then(plain_address).ok_or(Problem::Auth)?;
@@ -126,6 +128,7 @@ impl Core {
         let account = MailAccount {
             id: crate::start::new_uuid(),
             name: if name.is_empty() { address.clone() } else { name },
+            sender: one_line(sender, 80),
             address,
             provider,
             on: true,
@@ -147,7 +150,7 @@ impl Core {
         self.mail.oauth_cancel.store(true, Ordering::SeqCst);
     }
 
-    /// An account's name, signature, switch, servers or login name. Servers or a login changed,
+    /// An account's name, sender's name (which may be emptied), signature, switch, servers or login name. Servers or a login changed,
     /// its watcher starts again; switched off, what waited to be sent goes into its Drafts.
     pub fn mail_account_edit(self: &Arc<Self>, id: &str, patch: AccountPatch) -> Result<MailAccountView, Problem> {
         let account = self.mail_account(id).ok_or(Problem::NotFound)?;
@@ -167,6 +170,9 @@ impl Core {
                 if !name.is_empty() {
                     account.name = name;
                 }
+            }
+            if let Some(sender) = &patch.sender {
+                account.sender = one_line(sender, 80);
             }
             if let Some(signature) = &patch.signature {
                 account.signature = signature.chars().take(4000).collect();

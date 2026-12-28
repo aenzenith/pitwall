@@ -98,6 +98,8 @@ function back(): void {
 /* ---------- Google, Microsoft ---------- */
 
 const name = ref("");
+/** The name recipients see (the account's own name never goes out); it may stay empty. */
+const sender = ref("");
 const nameInput = ref<HTMLInputElement | null>(null);
 
 async function signIn(): Promise<void> {
@@ -106,7 +108,7 @@ async function signIn(): Promise<void> {
   error.value = "";
   step.value = "waiting";
   try {
-    const account = await api.mailAccountAddOauth(provider.value, name.value.trim());
+    const account = await api.mailAccountAddOauth(provider.value, name.value.trim(), sender.value.trim());
     if (gone) return;
     await loadMailView();
     emit("added", account);
@@ -223,6 +225,7 @@ async function addImap(): Promise<void> {
   try {
     const account = await api.mailAccountAddImap({
       name: name.value.trim(),
+      sender: sender.value.trim(),
       address: address.value.trim(),
       user: user.value.trim(),
       password: password.value,
@@ -333,10 +336,17 @@ onBeforeUnmount(() => {
     <!-- 2a · Google or Microsoft: a name, then the browser -->
     <form v-else-if="step === 'oauth'" class="body" @submit.prevent="signIn">
       <div class="title">{{ title }}</div>
-      <label class="f">
-        <span>{{ t("mail.add.name") }}</span>
-        <input ref="nameInput" v-model="name" data-h="field" maxlength="60" spellcheck="false" autocomplete="off" :placeholder="t('mail.add.namePlaceholder')" />
-      </label>
+      <div class="names">
+        <label class="f">
+          <span>{{ t("mail.add.name") }}</span>
+          <input ref="nameInput" v-model="name" data-h="field" maxlength="60" spellcheck="false" autocomplete="off" :placeholder="t('mail.add.namePlaceholder')" />
+        </label>
+        <label class="f">
+          <span>{{ t("mail.add.sender") }}</span>
+          <input v-model="sender" data-h="field" maxlength="80" spellcheck="false" autocomplete="off" aria-describedby="madd-sender" />
+        </label>
+        <p id="madd-sender" class="hint">{{ t("mail.add.senderHint") }}</p>
+      </div>
       <div class="scopes">
         <div class="section-label">{{ t("mail.add.scopes") }}</div>
         <div class="sc">
@@ -382,18 +392,25 @@ onBeforeUnmount(() => {
           <span>{{ t("mail.add.address") }}</span>
           <input ref="addressInput" v-model="address" data-h="field" type="email" spellcheck="false" autocomplete="off" :disabled="busy" @input="typedAddress" @blur="preset()" />
         </label>
-        <label class="f wide">
-          <span>{{ t("mail.add.name") }}</span>
-          <input
-            v-model="name"
-            data-h="field"
-            maxlength="60"
-            spellcheck="false"
-            autocomplete="off"
-            :placeholder="address.trim() || t('mail.add.namePlaceholder')"
-            :disabled="busy"
-          />
-        </label>
+        <div class="names wide">
+          <label class="f">
+            <span>{{ t("mail.add.name") }}</span>
+            <input
+              v-model="name"
+              data-h="field"
+              maxlength="60"
+              spellcheck="false"
+              autocomplete="off"
+              :placeholder="address.trim() || t('mail.add.namePlaceholder')"
+              :disabled="busy"
+            />
+          </label>
+          <label class="f">
+            <span>{{ t("mail.add.sender") }}</span>
+            <input v-model="sender" data-h="field" maxlength="80" spellcheck="false" autocomplete="off" aria-describedby="madd-sender" :disabled="busy" />
+          </label>
+          <p id="madd-sender" class="hint">{{ t("mail.add.senderHint") }}</p>
+        </div>
         <template v-for="(each, at) in [imap, smtp]" :key="at">
           <label class="f">
             <span>{{ t(at === 0 ? "mail.add.imapHost" : "mail.add.smtpHost") }}</span>
@@ -456,7 +473,8 @@ onBeforeUnmount(() => {
   padding: 0;
   color: var(--ink);
   font-size: 13px;
-  overflow: visible;
+  /* The IMAP form with a note and an error is taller than a small window. */
+  overflow: auto;
 }
 .madd[open] {
   animation: pop 0.16s ease-out;
@@ -600,7 +618,16 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   color: var(--text-subtle);
 }
-.f.wide {
+.wide {
+  grid-column: 1 / -1;
+}
+/* The account's name and the one that goes out, side by side; what the second does under both. */
+.names {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.names .hint {
   grid-column: 1 / -1;
 }
 .f input {

@@ -5526,6 +5526,8 @@
   "mail.add.note.appPassword": "通常のパスワードは使えません。アカウントのセキュリティ設定でアプリ用パスワードを作成して入力してください。",
   "mail.add.note.icloud": "Apple アカウントで App 用パスワードを作成して入力してください。",
   "mail.add.test": "テストして追加",
+  "mail.add.sender": "差出人名",
+  "mail.add.senderHint": "送信したメールで相手に表示される名前です。空欄のままなら、アドレスだけが表示されます。",
   "mail.rule.from": "送信者",
   "mail.rule.domain": "ドメイン",
   "mail.rule.to": "宛先",

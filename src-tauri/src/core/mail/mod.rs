@@ -154,6 +154,7 @@ pub struct Roles {
 pub struct MailAccountView {
     pub id: String,
     pub name: String,
+    pub sender: String,
     pub address: String,
     pub provider: MailProvider,
     pub on: bool,
@@ -234,6 +235,7 @@ pub struct MailPresetView {
 #[serde(rename_all = "camelCase", default)]
 pub struct AccountPatch {
     pub name: Option<String>,
+    pub sender: Option<String>,
     pub signature: Option<String>,
     pub on: Option<bool>,
     pub imap: Option<Server>,
@@ -753,6 +755,7 @@ fn account_view(account: &MailAccount, run: Option<&Run>, on: bool, unsaved: boo
     MailAccountView {
         id: account.id.clone(),
         name: account.name.clone(),
+        sender: account.sender.clone(),
         address: account.address.clone(),
         provider: account.provider,
         on: account.on,

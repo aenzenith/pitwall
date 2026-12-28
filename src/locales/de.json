@@ -5740,6 +5740,8 @@
   "mail.add.note.appPassword": "Dein normales Passwort funktioniert hier nicht. Erstelle in den Sicherheitseinstellungen deines Kontos ein App-Passwort und nutze es.",
   "mail.add.note.icloud": "Erstelle in deinem Apple Account ein app-spezifisches Passwort und nutze es.",
   "mail.add.test": "Testen und hinzufügen",
+  "mail.add.sender": "Absendername",
+  "mail.add.senderHint": "Diesen Namen sehen andere bei deinen Mails. Lässt du ihn leer, sehen sie nur deine Adresse.",
   "mail.rule.from": "Absender",
   "mail.rule.domain": "Domain",
   "mail.rule.to": "Empfänger",

@@ -840,12 +840,12 @@ export const api = {
   /** The servers an address's domain is known to use; nothing is fetched. */
   mailPreset: (address: string) => invoke<MailPreset>("mail_preset", { address }),
   /** Tests the IMAP login and the SMTP sign-in first; nothing is kept when either fails. */
-  mailAccountAddImap: (account: { name: string; address: string; user: string; password: string; imap: MailServer; smtp: MailServer }) =>
+  mailAccountAddImap: (account: { name: string; sender: string; address: string; user: string; password: string; imap: MailServer; smtp: MailServer }) =>
     invoke<MailAccountView>("mail_account_add_imap", account),
   /** Opens the provider's sign-in in the browser and waits for it (5 minutes at most). */
-  mailAccountAddOauth: (provider: "google" | "microsoft", name: string) => invoke<MailAccountView>("mail_account_add_oauth", { provider, name }),
+  mailAccountAddOauth: (provider: "google" | "microsoft", name: string, sender: string) => invoke<MailAccountView>("mail_account_add_oauth", { provider, name, sender }),
   mailOauthCancel: () => invoke("mail_oauth_cancel"),
-  mailAccountEdit: (id: string, patch: { name?: string; signature?: string; on?: boolean; imap?: MailServer; smtp?: MailServer; user?: string }) =>
+  mailAccountEdit: (id: string, patch: { name?: string; sender?: string; signature?: string; on?: boolean; imap?: MailServer; smtp?: MailServer; user?: string }) =>
     invoke<MailAccountView>("mail_account_edit", { id, ...patch }),
   /** An IMAP account's new password, tested before it is kept. */
   mailAccountPassword: (id: string, password: string) => invoke<MailAccountView>("mail_account_password", { id, password }),

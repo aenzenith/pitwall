@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// A mail account's settings: its name, its signature (Markdown, put below `-- ` in every mail it
+// A mail account's settings: its name, the name its mail goes out under, its signature (Markdown, put below `-- ` in every mail it
 // sends) and, for an IMAP account, its servers, its login name and a new password, which the core
 // tries before it keeps it. Opened on the password when its password was refused.
 import { computed, onMounted, ref } from "vue";
@@ -30,6 +30,7 @@ function form(server: MailServer | undefined, port: number): Server {
 }
 
 const name = ref(account?.name ?? "");
+const sender = ref(account?.sender ?? "");
 const signature = ref(account?.signature ?? "");
 const user = ref(account?.user ?? account?.address ?? "");
 const imap = ref<Server>(form(account?.imap, 993));
@@ -63,6 +64,7 @@ async function save(): Promise<void> {
   try {
     const patch: Parameters<typeof api.mailAccountEdit>[1] = {};
     if (name.value.trim() !== account.name) patch.name = name.value.trim();
+    if (sender.value.trim() !== (account.sender ?? "")) patch.sender = sender.value.trim();
     if (signature.value !== account.signature) patch.signature = signature.value;
     if (imapAccount) {
       const incoming = server(imap.value);
@@ -121,6 +123,11 @@ onMounted(() => {
       <label class="f">
         <span>{{ t("mail.add.name") }}</span>
         <input ref="nameInput" v-model="name" data-h="field" maxlength="60" spellcheck="false" autocomplete="off" :disabled="busy" />
+      </label>
+      <label class="f">
+        <span>{{ t("mail.add.sender") }}</span>
+        <input v-model="sender" data-h="field" maxlength="80" spellcheck="false" autocomplete="off" aria-describedby="macc-sender" :disabled="busy" />
+        <small id="macc-sender" class="hint">{{ t("mail.add.senderHint") }}</small>
       </label>
       <label class="f">
         <span>{{ t("mail.settings.signature") }}</span>
@@ -225,6 +232,11 @@ onMounted(() => {
   min-width: 0;
   font-size: 12px;
   color: var(--soft);
+}
+.hint {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 .f textarea {
   resize: vertical;

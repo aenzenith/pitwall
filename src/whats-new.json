@@ -4,6 +4,27 @@
     {
       "kind": "new",
       "title": {
+        "en": "Pick the name your mail goes out with",
+        "tr": "Postalarında görünecek adı seç",
+        "de": "Wähle den Namen auf deinen Mails",
+        "es": "Elige el nombre con el que sale tu correo",
+        "ru": "Выберите имя для своих писем",
+        "ja": "メールの差出人名を選べます",
+        "zh-Hans": "选择邮件上显示的名字"
+      },
+      "body": {
+        "en": "Each account now has a Sender name in its settings. Until you fill it in, people see your address alone.",
+        "tr": "Her hesabın ayarlarında artık Gönderen adı var. Onu yazana kadar karşı taraf yalnızca adresini görür.",
+        "de": "Jedes Konto hat jetzt einen Absendernamen in seinen Einstellungen. Bis du ihn einträgst, sehen andere nur deine Adresse.",
+        "es": "Cada cuenta tiene ahora un nombre del remitente en sus ajustes. Mientras esté vacío, los demás solo ven tu dirección.",
+        "ru": "В настройках каждого аккаунта появилось имя отправителя. Пока оно пустое, другие видят только ваш адрес.",
+        "ja": "各アカウントの設定に差出人名が加わりました。入力するまでは、相手にはアドレスだけが見えます。",
+        "zh-Hans": "每个账户的设置里都多了发件人名称。填写之前，对方只会看到你的地址。"
+      }
+    },
+    {
+      "kind": "new",
+      "title": {
         "en": "Pick the ground in the light theme too",
         "tr": "Zemin artık açık temada da seçiliyor",
         "de": "Hintergrund auch im hellen Design wählbar",

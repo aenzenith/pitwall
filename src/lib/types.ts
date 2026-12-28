@@ -1564,7 +1564,10 @@ export type MailServer = { host: string; port: number; security: "tls" | "startt
 
 export type MailAccountView = {
   id: string;
+  /** The user's own word for it: never sent. */
   name: string;
+  /** The name recipients see beside the address; none sends the address alone. */
+  sender?: string;
   address: string;
   provider: MailProvider;
   /** The account's own switch. */

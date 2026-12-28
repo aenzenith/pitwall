@@ -5741,6 +5741,8 @@
   "mail.add.note.appPassword": "Your usual password doesn't work here. Create an app password in your account's security settings and use that.",
   "mail.add.note.icloud": "Create an app-specific password in your Apple Account and use that.",
   "mail.add.test": "Test and add",
+  "mail.add.sender": "Sender name",
+  "mail.add.senderHint": "This is the name people see on the mail you send. Leave it empty and they see only your address.",
   "mail.rule.from": "Sender",
   "mail.rule.domain": "Domain",
   "mail.rule.to": "Recipient",

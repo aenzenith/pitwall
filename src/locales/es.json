@@ -5841,6 +5841,8 @@
   "mail.add.note.appPassword": "Tu contraseña habitual no sirve aquí. Crea una contraseña de aplicación en la configuración de seguridad de tu cuenta y úsala.",
   "mail.add.note.icloud": "Crea una contraseña específica para apps en tu cuenta de Apple y úsala.",
   "mail.add.test": "Probar y añadir",
+  "mail.add.sender": "Nombre del remitente",
+  "mail.add.senderHint": "Es el nombre que ven los demás en los correos que envías. Si lo dejas vacío, solo ven tu dirección.",
   "mail.rule.from": "Remitente",
   "mail.rule.domain": "Dominio",
   "mail.rule.to": "Destinatario",

@@ -5526,6 +5526,8 @@
   "mail.add.note.appPassword": "这里不能用平时的密码。请在账户的安全设置中创建应用专用密码并填写它。",
   "mail.add.note.icloud": "请在 Apple 账户中创建 App 专用密码并填写它。",
   "mail.add.test": "测试并添加",
+  "mail.add.sender": "发件人名称",
+  "mail.add.senderHint": "收件人会在你发出的邮件上看到这个名称。留空则只显示你的地址。",
   "mail.rule.from": "发件人",
   "mail.rule.domain": "域名",
   "mail.rule.to": "收件人",
