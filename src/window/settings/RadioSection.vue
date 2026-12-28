@@ -20,6 +20,8 @@ const turns = Object.fromEntries(AGENT_IDS.map((agent) => [agent, 0])) as Record
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from "vue";
 
+import Collapse from "../../components/Collapse.vue";
+import Icon from "../../components/Icon.vue";
 import Spinner from "../../components/Spinner.vue";
 import { t, type Key } from "../../lib/i18n";
 import { api, snapshot } from "../../lib/store";
@@ -37,6 +39,9 @@ import { api, snapshot } from "../../lib/store";
  * (`radio_state`), which only the badge and the line under the head wait for. It is asked each
  * time the section comes into view and after a change, never on a timer; the core answers from
  * what Claude Code said in the last half minute.
+ *
+ * The tools stand in groups, each a row that says how many of its tools are on and opens onto them;
+ * closed at first. A group has no switch of its own.
  */
 
 /** What each tool does, by its name. Which tools there are is the core's to say. */
@@ -91,6 +96,19 @@ const TEXT: Record<string, Key> = {
   canvas_answers: "radio.tool.canvas_answers",
 };
 
+/** The groups in their order, each with how its tools' names begin; a tool none of them names is
+ * the last one's. */
+const GROUPS: Array<{ id: string; name: Key; begins: string[] }> = [
+  { id: "servers", name: "radio.group.servers", begins: ["server_", "run_command", "stop_command"] },
+  { id: "board", name: "assistant.group.board", begins: ["board_"] },
+  { id: "tabs", name: "assistant.group.tabs", begins: ["tab_"] },
+  { id: "laps", name: "assistant.group.laps", begins: ["lap_"] },
+  { id: "clickup", name: "clickup.name", begins: ["clickup_"] },
+  { id: "gchat", name: "gchat.nav", begins: ["gchat_"] },
+  { id: "pages", name: "radio.group.pages", begins: ["canvas_", "page_"] },
+  { id: "team", name: "radio.group.team", begins: [] },
+];
+
 /** `stacked`: in Settings › Agents' part, under its own name there: no margin of its own. */
 const props = withDefaults(defineProps<{ agent?: Agent; stacked?: boolean }>(), { agent: "claude", stacked: false });
 
@@ -100,6 +118,20 @@ const on = computed(() => partOf(props.agent).radioOn(snapshot.value?.settings))
 const mine = computed(() => asked.value[props.agent]);
 /** A tool's switch as it is stored. */
 const allowed = (name: string): boolean => !!radio.value?.tools[name];
+const groups = computed(() => {
+  const of = (name: string): string => GROUPS.find((group) => group.begins.some((begin) => name.startsWith(begin)))?.id ?? "team";
+  return GROUPS.map((group) => {
+    const own = tools.value.filter((tool) => of(tool.name) === group.id);
+    return { ...group, tools: own, on: own.filter((tool) => allowed(tool.name)).length };
+  }).filter((group) => group.tools.length);
+});
+const opened = ref<ReadonlySet<string>>(new Set());
+
+function toggle(id: string): void {
+  const next = new Set(opened.value);
+  if (!next.delete(id)) next.add(id);
+  opened.value = next;
+}
 /** Being turned on or off: Claude Code's CLI is at work. */
 const busy = ref(false);
 const error = ref("");
@@ -233,14 +265,23 @@ onBeforeUnmount(() => watcher?.disconnect());
           <input type="checkbox" role="switch" data-h="switch" :checked="allOn" @change="setAll" />
         </label>
       </div>
-      <!-- The whole row is the switch's: its name, what it does, whether it reads or acts. -->
-      <div class="rows">
-        <label v-for="tool in tools" :key="tool.name" data-h="row" :class="['tool', { off: !allowed(tool.name) }]">
-          <span class="tool-name">{{ tool.name }}</span>
-          <span class="tool-text">{{ TEXT[tool.name] ? t(TEXT[tool.name]) : "" }}</span>
-          <span :class="['tool-kind', { acts: tool.acts }]">{{ t(tool.acts ? "radio.acts" : "radio.reads") }}</span>
-          <input type="checkbox" role="switch" data-h="switch" :checked="allowed(tool.name)" @change="setTool(tool.name, $event)" />
-        </label>
+      <div v-for="group in groups" :key="group.id" class="tool-group">
+        <button type="button" data-h="row" class="group-row" :aria-expanded="opened.has(group.id)" @click="toggle(group.id)">
+          <Icon name="chevron" :size="11" class="group-turn" />
+          <span class="group-name">{{ t(group.name) }}</span>
+          <span class="group-count">{{ t("radio.count", { on: group.on, total: group.tools.length }) }}</span>
+        </button>
+        <!-- The whole row is the switch's: its name, what it does, whether it reads or acts. -->
+        <Collapse :show="opened.has(group.id)">
+          <div class="rows group-tools" role="group" :aria-label="t(group.name)">
+            <label v-for="tool in group.tools" :key="tool.name" data-h="row" :class="['tool', { off: !allowed(tool.name) }]">
+              <span class="tool-name">{{ tool.name }}</span>
+              <span class="tool-text">{{ TEXT[tool.name] ? t(TEXT[tool.name]) : "" }}</span>
+              <span :class="['tool-kind', { acts: tool.acts }]">{{ t(tool.acts ? "radio.acts" : "radio.reads") }}</span>
+              <input type="checkbox" role="switch" data-h="switch" :checked="allowed(tool.name)" @change="setTool(tool.name, $event)" />
+            </label>
+          </div>
+        </Collapse>
       </div>
     </div>
   </div>
@@ -338,6 +379,52 @@ onBeforeUnmount(() => watcher?.disconnect());
   white-space: nowrap;
 }
 
+/* A group of tools: its name and how many are on, opening onto them. Its box reaches as far out as
+   the rows in it, which the opening would cut otherwise. */
+.tool-group {
+  margin: 0 -12px;
+}
+
+.group-row {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  text-align: left;
+}
+
+.group-turn {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+
+.group-row[aria-expanded="true"] .group-turn {
+  transform: rotate(90deg);
+}
+
+.group-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.group-count {
+  flex-shrink: 0;
+  font-family: var(--mono, var(--font-mono));
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Under their group's name, past its chevron. */
+.group-tools {
+  padding: 0 0 8px 21px;
+}
+
 /* A tool a line: its name, what it does, whether it reads or acts, its switch. */
 .tool {
   display: grid;
@@ -345,7 +432,6 @@ onBeforeUnmount(() => watcher?.disconnect());
   align-items: center;
   gap: 14px;
   min-height: 36px;
-  margin: 0 -12px;
   padding: 5px 12px;
 }
 

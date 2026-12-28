@@ -21,6 +21,27 @@
         "ja": "ライトテーマでも、各ページを道路の上にも明るい無地の上にも表示できます。文字も濃くなり、読みやすくなりました。",
         "zh-Hans": "浅色主题下，页面也能放在道路上，或放在纯净的浅色背景上。上面的文字更深，也更好读。"
       }
+    },
+    {
+      "kind": "new",
+      "title": {
+        "en": "Radio tools in groups",
+        "tr": "Takım radyosunun araçları gruplandı",
+        "de": "Funk-Tools in Gruppen",
+        "es": "Herramientas de la radio en grupos",
+        "ru": "Инструменты радио по группам",
+        "ja": "無線のツールをグループに",
+        "zh-Hans": "无线电工具分组了"
+      },
+      "body": {
+        "en": "Settings now lists them by what they are for, with how many are on. Open a group to change its switches.",
+        "tr": "Ayarlar araçları artık işlerine göre gruplar ve kaçının açık olduğunu yazar. Anahtarlarını görmek için grubu aç.",
+        "de": "Die Einstellungen ordnen sie jetzt nach Aufgabe und zeigen, wie viele an sind. Öffne eine Gruppe, um ihre Schalter zu ändern.",
+        "es": "Los ajustes las ordenan ahora por su uso y dicen cuántas están activadas. Abre un grupo para cambiar sus interruptores.",
+        "ru": "В настройках они теперь разложены по назначению, и видно, сколько включено. Откройте группу, чтобы поменять переключатели.",
+        "ja": "設定で用途ごとに並び、オンの数も分かります。グループを開くとスイッチを変えられます。",
+        "zh-Hans": "设置里现在按用途排列，并显示开启了几个。展开一组就能改它的开关。"
+      }
     }
   ]
 }
