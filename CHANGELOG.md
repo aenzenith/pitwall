@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.54.1](https://github.com/aenzenith/pitwall/compare/v1.54.0...v1.54.1) (2026-12-29)
+
+
+### Improvements
+
+* **chat:** ↑ edits the queued message ([1058ab0](https://github.com/aenzenith/pitwall/commit/1058ab0bdc1eb62d24711a09a5494b3a9ab545df))
+
 ## [1.54.0](https://github.com/aenzenith/pitwall/compare/v1.53.0...v1.54.0) (2026-12-28)
 
 
