@@ -825,6 +825,18 @@ impl Core {
         }
     }
 
+    /// The window's own resize of tab `id`. While a phone has the tab fitted to itself, this is
+    /// the size to put back when it lets go: the page tells a size once, so an older one put back
+    /// would stand until its next change.
+    pub fn resize_terminal_here(&self, id: u64, cols: u16, rows: u16) {
+        if cols > 0 && rows > 0 {
+            if let Some(size) = self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get_mut(&id) {
+                *size = (cols, rows);
+            }
+        }
+        self.resize_terminal(id, cols, rows);
+    }
+
     /// Puts back the Mac's own size of tab `tab`, when a phone fitted it to itself.
     fn phone_unfit(&self, tab: u64) {
         let size = self.door.shared.fitted.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&tab);

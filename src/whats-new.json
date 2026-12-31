@@ -42,6 +42,27 @@
         "ja": "セッションが開く途中でラップの結果を閉じると、セッションが裏で開いたままでした。これからは一緒に閉じます。",
         "zh-Hans": "如果在会话还在打开时关掉圈次的结果，会话会留在后台。现在它会一起关闭。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "The terminal fits again after your phone lets go",
+        "tr": "Telefondan sonra bozulan terminal genişliği düzeltildi",
+        "de": "Das Terminal passt nach dem Handy wieder",
+        "es": "La terminal vuelve a encajar al soltarla el móvil",
+        "ru": "После телефона терминал снова по размеру окна",
+        "ja": "スマホから戻ったターミナルの幅を直しました",
+        "zh-Hans": "手机用完后，终端宽度恢复正常"
+      },
+      "body": {
+        "en": "If you resized the window while your phone was using a terminal, its lines came back at the old width. They fit the window now.",
+        "tr": "Telefonun bir terminali kullanırken pencereyi boyutlandırdığında satırlar eski genişlikte kalıyordu. Artık pencereye uyuyor.",
+        "de": "Hast du das Fenster verändert, während dein Handy ein Terminal nutzte, kamen die Zeilen in der alten Breite zurück. Jetzt passen sie zum Fenster.",
+        "es": "Si cambiabas el tamaño de la ventana mientras tu móvil usaba una terminal, las líneas volvían con el ancho antiguo. Ahora se ajustan a la ventana.",
+        "ru": "Если вы меняли размер окна, пока терминалом пользовался телефон, строки возвращались к прежней ширине. Теперь они подходят к окну.",
+        "ja": "スマホがターミナルを使っている間にウィンドウの大きさを変えると、行が前の幅に戻っていました。これからはウィンドウに合います。",
+        "zh-Hans": "手机使用终端时如果调整了窗口大小，文字会退回旧宽度。现在会贴合窗口。"
+      }
     }
   ]
 }

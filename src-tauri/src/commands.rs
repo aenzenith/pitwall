@@ -443,7 +443,7 @@ pub async fn send_to_tabs(app: AppHandle, ids: Vec<u64>, text: String) -> Result
 
 #[tauri::command]
 pub fn resize_terminal(state: State<'_, AppState>, id: u64, cols: u16, rows: u16) {
-    state.core.resize_terminal(id, cols, rows);
+    state.core.resize_terminal_here(id, cols, rows);
 }
 
 #[tauri::command]
