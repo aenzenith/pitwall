@@ -146,7 +146,7 @@ impl SignalKind {
     }
 
     /// A question or a permission: what quiet lets through when Settings says so.
-    fn asks(self) -> bool {
+    pub(super) fn asks(self) -> bool {
         matches!(self, Self::ClaudeAsking | Self::ClaudePermission)
     }
 

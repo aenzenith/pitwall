@@ -12,6 +12,10 @@ use crate::claude::TurnKind;
 /// a focused VS Code window marks it seen in the meantime.
 const NOTIFY_AFTER: Duration = Duration::from_secs(4);
 
+/// How old a prompt may be when it is first seen beside a newer turn of its project and still be
+/// told of: a project listed just now has questions of long ago in its logs.
+const PROMPT_FRESH_MS: u64 = 60_000;
+
 impl Core {
     /// The whole project looked at (its "Mark as seen", its editor's window brought up): what
     /// Claude waits on you with there counts as seen, up to a permission prompt or a question
@@ -421,9 +425,9 @@ fn live_sessions(sessions: &[crate::claude::SessionState]) -> HashMap<String, Ve
 fn first_scans(inner: &mut Inner, merged: &[Agent], scan: &crate::claude::ScanResult) -> Vec<Agent> {
     inner.agents_scanned.retain(|agent| merged.contains(agent));
     let fresh: Vec<Agent> = merged.iter().copied().filter(|agent| inner.agents_scanned.insert(*agent)).collect();
-    for (path, turn) in &scan.waiting {
-        if scan.sessions.iter().any(|session| &session.path == path && session.turn == Some(*turn) && fresh.contains(&session.agent)) {
-            let noted = inner.notified.entry(path.clone()).or_insert(0);
+    for session in scan.sessions.iter().filter(|session| session.phase == SessionPhase::Waiting && !session.path.is_empty() && fresh.contains(&session.agent)) {
+        if let Some(turn) = session.turn {
+            let noted = inner.notified.entry(session.path.clone()).or_insert(0);
             *noted = (*noted).max(turn.at);
         }
     }
@@ -431,55 +435,69 @@ fn first_scans(inner: &mut Inner, merged: &[Agent], scan: &crate::claude::ScanRe
 }
 
 /// Waiting turns to announce now, a permission's with the tool the hook named (`sessions`: the
-/// scan's). The first scan after launch only takes note, so turns that were already waiting
-/// don't arrive as a burst. Nor is a night card's told of but in the morning (`night`).
+/// scan's; `waiting`: each project's newest). Each session's turn waits its own `NOTIFY_AFTER`: a
+/// prompt isn't lost to another session of its project that ends meanwhile. The first scan after
+/// launch only takes note, so turns that were already waiting don't arrive as a burst. Nor is a
+/// night card's told of but in the morning (`night`).
 fn due_notifications(inner: &mut Inner, waiting: &HashMap<String, Turn>, sessions: &[SessionState], night: &NightHeld) -> Vec<Signal> {
     let first = !inner.claude_scanned;
     inner.claude_scanned = true;
-    inner.candidates.retain(|path, _| waiting.contains_key(path));
 
+    if first {
+        for (path, turn) in waiting {
+            let noted = inner.notified.entry(path.clone()).or_insert(0);
+            *noted = (*noted).max(turn.at);
+        }
+        return Vec::new();
+    }
+
+    // One that went back to work, or was looked at, is let go.
+    let mut candidates = std::mem::take(&mut inner.candidates);
     let mut due = Vec::new();
 
-    for (path, turn) in waiting {
-        // Not newer than the turn announced last: another session's, which waited all along, or
-        // the same turn as its log dates it (the hook's event comes after the log's line).
-        if inner.notified.get(path).is_some_and(|announced| turn.at <= *announced) {
-            // A newer turn that was about to be announced went back to work meanwhile.
-            inner.candidates.remove(path);
+    for session in sessions.iter().filter(|session| session.phase == SessionPhase::Waiting && !session.path.is_empty()) {
+        let Some(turn) = session.turn else {
             continue;
-        }
+        };
+        let path = &session.path;
+        let key = (path.clone(), session.id.clone());
 
-        if first {
-            inner.notified.insert(path.clone(), turn.at);
-            continue;
-        }
-
-        match inner.candidates.get(path) {
-            Some((at, since)) if *at == turn.at && since.elapsed() >= NOTIFY_AFTER => {
-                inner.candidates.remove(path);
-                inner.notified.insert(path.clone(), turn.at);
+        match candidates.remove(&key) {
+            Some((at, since)) if at == turn.at => {
+                if since.elapsed() < NOTIFY_AFTER {
+                    inner.candidates.insert(key, (at, since));
+                    continue;
+                }
+                let noted = inner.notified.entry(path.clone()).or_insert(0);
+                *noted = (*noted).max(turn.at);
 
                 let name = name_of(inner, path);
-                // The session that waits with the turn: its agent, and a permission's tool.
-                let asker = sessions.iter().find(|session| &session.path == path && session.turn == Some(*turn));
-                let agent = asker.map_or(Agent::Claude, |session| session.agent);
                 let (kind, detail) = match turn.kind {
                     TurnKind::Finished => (SignalKind::ClaudeFinished, None),
                     TurnKind::Asking => (SignalKind::ClaudeAsking, None),
-                    TurnKind::Permission => (SignalKind::ClaudePermission, asker.and_then(|session| session.tool.clone())),
+                    TurnKind::Permission => (SignalKind::ClaudePermission, session.tool.clone()),
                 };
-                if !asker.is_some_and(|session| night.holds(kind, &session.id)) {
-                    due.push(Signal { kind, path: path.clone(), name, detail, agent });
+                if !night.holds(kind, &session.id) {
+                    due.push((turn.at, Signal { kind, path: path.clone(), name, detail, agent: session.agent }));
                 }
             }
-            Some((at, _)) if *at == turn.at => {}
             _ => {
-                inner.candidates.insert(path.clone(), (turn.at, Instant::now()));
+                // Not newer than the turn announced last: one that waited all along, or the same
+                // turn as its log dates it (the hook's event comes after the log's line).
+                let old = inner.notified.get(path).is_some_and(|announced| turn.at <= *announced);
+                // Of turns that come in one scan the newest is told, and every prompt just opened.
+                let newest = waiting.get(path).is_some_and(|newest| newest.at == turn.at);
+                let told = newest || (turn.kind != TurnKind::Finished && now_ms().saturating_sub(turn.at) < PROMPT_FRESH_MS);
+                if !old && told {
+                    inner.candidates.insert(key, (turn.at, Instant::now()));
+                }
             }
         }
     }
 
-    due
+    // A project's banners share one place: of those due at once, a prompt's is the one that stays.
+    due.sort_by_key(|(at, signal)| (signal.kind.asks(), *at));
+    due.into_iter().map(|(_, signal)| signal).collect()
 }
 
 /// Whether a project's session got a name, or another, since the last scan (`SessionState::title`).

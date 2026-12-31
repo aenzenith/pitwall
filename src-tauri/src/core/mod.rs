@@ -331,8 +331,9 @@ struct Inner {
     claude_scanned: bool,
     /// The newest turn announced, per project; none older is announced after it.
     notified: HashMap<String, u64>,
-    /// Waiting turns seen once, not announced yet: (turn time, first seen).
-    candidates: HashMap<String, (u64, Instant)>,
+    /// Waiting turns seen once, not announced yet: (turn time, first seen), by project and
+    /// session, so that another session's newer turn takes none of them away.
+    candidates: HashMap<(String, String), (u64, Instant)>,
     pending: HashMap<String, Pending>,
     /// Running custom commands, by `job_key(path, id)`.
     jobs: HashMap<String, Job>,

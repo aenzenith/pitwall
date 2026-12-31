@@ -1,25 +1,25 @@
 {
-  "since": "1.54.0",
+  "since": "1.54.1",
   "notes": [
     {
       "kind": "fix",
       "title": {
-        "en": "↑ edits the queued message",
-        "tr": "↑ sıradaki mesajı düzenliyor",
-        "de": "↑ bearbeitet die wartende Nachricht",
-        "es": "↑ edita el mensaje en cola",
-        "ru": "↑ правит сообщение в очереди",
-        "ja": "↑ で待機中のメッセージを編集",
-        "zh-Hans": "按 ↑ 编辑排队中的消息"
+        "en": "No permission request goes untold",
+        "tr": "Kaybolan izin bildirimi düzeltildi",
+        "de": "Keine Erlaubnisfrage geht mehr unter",
+        "es": "Ningún permiso se queda sin avisar",
+        "ru": "Ни один запрос разрешения не теряется",
+        "ja": "許可の通知が抜けなくなりました",
+        "zh-Hans": "权限请求不再漏掉通知"
       },
       "body": {
-        "en": "Press ↑ in a chat's empty box to change the message that's waiting, then ↵ to save it. It no longer goes out twice.",
-        "tr": "Sohbetin boş kutusunda ↑ tuşuna bas, bekleyen mesajı değiştir, ↵ ile kaydet. Aynı mesaj artık iki kez gitmiyor.",
-        "de": "Drück ↑ im leeren Feld eines Chats, ändere die wartende Nachricht und sichere sie mit ↵. Sie geht nicht mehr doppelt raus.",
-        "es": "Pulsa ↑ en el cuadro vacío de un chat, cambia el mensaje que espera y guárdalo con ↵. Ya no sale dos veces.",
-        "ru": "Нажмите ↑ в пустом поле чата, поправьте ждущее сообщение и сохраните его клавишей ↵. Дважды оно больше не уходит.",
-        "ja": "チャットの空の入力欄で ↑ を押すと、待っているメッセージを書き直せます。↵ で保存でき、同じものが二度送られることはもうありません。",
-        "zh-Hans": "在聊天的空消息框里按 ↑，就能修改正在等待的消息，再按 ↵ 保存。同一条消息不会再发两遍。"
+        "en": "When one session asked for permission just as another in the same project finished, only the finish was told. Now you hear of both.",
+        "tr": "Bir oturum izin isterken aynı projede başka bir oturum işini bitirince yalnız bitenin haberi geliyordu. Artık ikisini de duyuyorsun.",
+        "de": "Bat eine Sitzung um Erlaubnis, während eine andere im selben Projekt fertig wurde, erfuhrst du nur vom Ende der anderen. Jetzt erfährst du beides.",
+        "es": "Si una sesión pedía permiso justo cuando otra del mismo proyecto terminaba, solo te enterabas de la segunda. Ahora te llegan las dos.",
+        "ru": "Если одна сессия просила разрешение, а другая в том же проекте как раз заканчивала, сообщалось только о второй. Теперь вы узнаете об обеих.",
+        "ja": "同じプロジェクトで、あるセッションが許可を求めた直後に別のセッションが終わると、終了しか知らせていませんでした。これからは両方お知らせします。",
+        "zh-Hans": "同一个项目里，一个会话请求权限时另一个会话刚好结束，以前只会通知结束。现在两个都会通知你。"
       }
     }
   ]
