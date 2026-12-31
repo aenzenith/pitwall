@@ -63,6 +63,27 @@
         "ja": "スマホがターミナルを使っている間にウィンドウの大きさを変えると、行が前の幅に戻っていました。これからはウィンドウに合います。",
         "zh-Hans": "手机使用终端时如果调整了窗口大小，文字会退回旧宽度。现在会贴合窗口。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "Before / After works right after a backup import",
+        "tr": "Yedekten sonra çalışmayan Önce / Sonra düzeltildi",
+        "de": "Vorher / Nachher läuft nach einem Import sofort",
+        "es": "Antes / Después funciona nada más importar una copia",
+        "ru": "«До / После» работает сразу после импорта",
+        "ja": "読み込み直後からビフォー / アフターが使えます",
+        "zh-Hans": "导入备份后，前后对比立即可用"
+      },
+      "body": {
+        "en": "If a backup was what turned Before / After on, agents couldn't take the \"before\" pictures until Pitwall was restarted. Now they can at once.",
+        "tr": "Önce / Sonra bir yedekle açıldığında ajanlar, Pitwall yeniden açılana kadar \"önce\" görüntülerini çekemiyordu. Artık hemen çekebiliyor.",
+        "de": "Kam Vorher / Nachher erst mit einer Sicherung dazu, konnten Agenten die Vorher-Bilder erst nach einem Neustart von Pitwall aufnehmen. Jetzt geht es sofort.",
+        "es": "Si Antes / Después se activaba al importar una copia, los agentes no podían capturar el «antes» hasta reiniciar Pitwall. Ahora pueden al momento.",
+        "ru": "Если «До / После» включалось из резервной копии, агенты не могли сделать снимки «до», пока Pitwall не перезапустят. Теперь могут сразу.",
+        "ja": "バックアップの読み込みでビフォー / アフターがオンになると、Pitwall を再起動するまでエージェントは「ビフォー」を撮れませんでした。これからはすぐに撮れます。",
+        "zh-Hans": "如果前后对比是随备份开启的，智能体要等 Pitwall 重启后才能截取修改前的页面。现在马上就能截取。"
+      }
     }
   ]
 }

@@ -1041,6 +1041,9 @@ impl Core {
                 (inner.settings.language.clone(), named && PackageManager::parse(&inner.settings.package_manager).is_none())
             };
             self.save_settings();
+            // An imported project may be the first that compares its pages: the radio's
+            // `page_shots` is told of only while one does, as `set_project_settings` has it.
+            let _ = self.radio_publish();
             i18n::set(i18n::resolve(&language));
             self.retell_issues();
             if unnamed {
