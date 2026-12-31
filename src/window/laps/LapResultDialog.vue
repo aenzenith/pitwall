@@ -201,6 +201,11 @@ async function askTerminal(): Promise<boolean> {
   error.value = "";
   try {
     const got = await api.lapTerminal(props.run, terminalSize());
+    // The dialog closed meanwhile: a tab that came is let go at once, or it would run on unseen.
+    if (unmounted) {
+      if (got.kind === "tab") void api.lapTerminalLeft(got.id).catch(() => undefined);
+      return false;
+    }
     if (ask !== asked) return false;
     term.value = got;
     if (got.kind === "elsewhere") dialog.value?.close();

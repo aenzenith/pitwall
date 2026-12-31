@@ -21,6 +21,27 @@
         "ja": "同じプロジェクトで、あるセッションが許可を求めた直後に別のセッションが終わると、終了しか知らせていませんでした。これからは両方お知らせします。",
         "zh-Hans": "同一个项目里，一个会话请求权限时另一个会话刚好结束，以前只会通知结束。现在两个都会通知你。"
       }
+    },
+    {
+      "kind": "fix",
+      "title": {
+        "en": "A lap's session no longer runs on unseen",
+        "tr": "Arka planda açık kalan tur oturumu düzeltildi",
+        "de": "Keine Rundensitzung läuft mehr unbemerkt weiter",
+        "es": "La sesión de una vuelta ya no sigue abierta a escondidas",
+        "ru": "Сессия круга больше не работает незаметно",
+        "ja": "ラップのセッションが裏で残らなくなりました",
+        "zh-Hans": "圈次的会话不再在后台悄悄运行"
+      },
+      "body": {
+        "en": "If you closed a lap's result while its session was still opening, the session stayed open in the background. Now it closes too.",
+        "tr": "Tur sonucunu, oturumu daha açılırken kapattığında oturum arka planda açık kalıyordu. Artık o da kapanıyor.",
+        "de": "Hast du das Ergebnis einer Runde geschlossen, während ihre Sitzung noch aufging, blieb sie im Hintergrund offen. Jetzt schließt sie sich mit.",
+        "es": "Si cerrabas el resultado de una vuelta mientras su sesión aún se abría, la sesión quedaba abierta en segundo plano. Ahora también se cierra.",
+        "ru": "Если закрыть результат круга, пока его сессия ещё открывалась, она оставалась работать в фоне. Теперь она тоже закрывается.",
+        "ja": "セッションが開く途中でラップの結果を閉じると、セッションが裏で開いたままでした。これからは一緒に閉じます。",
+        "zh-Hans": "如果在会话还在打开时关掉圈次的结果，会话会留在后台。现在它会一起关闭。"
+      }
     }
   ]
 }
