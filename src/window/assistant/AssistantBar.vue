@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 import { composing } from "../../lib/platform";
+import Collapse from "../../components/Collapse.vue";
 import Icon from "../../components/Icon.vue";
 import Markdown from "../../components/Markdown.vue";
 import Spinner from "../../components/Spinner.vue";
@@ -1100,6 +1101,11 @@ const {
 });
 onBeforeUnmount(() => clearTimeout(micWordTimer));
 
+/** The one line that shows over the bar. */
+const lineKind = computed(() =>
+  trouble.value ? "trouble" : voiceCard.value ? "card" : countdown.value ? "soon" : attachWord.value ? "refused" : micWord.value ? "mic" : null,
+);
+
 /** A take let go unwritten, and the wait before its words go ended: they were for the conversation
  * or the agent Delta is leaving. What is in the field stays there. */
 function dropVoice(): void {
@@ -1321,28 +1327,46 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
     </section>
     </Transition>
 
-    <!-- Why it can't run, or what changed for it, told once. -->
-    <Transition name="db" mode="out-in">
-    <div v-if="trouble" class="warn" v-bind="over" data-h="pane" data-cut="6 6 6 6" data-hfade role="status">
-      <Icon name="info" :size="13" class="wi" />
-      <span class="wl">{{ trouble.text }}</span>
-      <span class="sp"></span>
-      <button v-if="trouble.go" type="button" class="mb" data-h="btn" @click="emit('settings', trouble.go.part)">{{ t(trouble.go.label) }}</button>
-      <button v-if="trouble.seen" type="button" class="mb" data-h="btn" data-primary @click="seen">{{ t("assistant.trouble.ok") }}</button>
-    </div>
+    <!-- One line over the bar at a time (`lineKind`), each in a box of its own that eases its height,
+         the gap under it with it, so the talk over it slides and never jumps (the user's pick,
+         1 Jan: Y1). Why it can't run, or what changed for it, told once. -->
+    <Collapse :show="lineKind === 'trouble'" fade v-bind="over">
+      <div class="lroom">
+        <div v-if="trouble" class="warn" data-h="pane" data-cut="6 6 6 6" role="status">
+          <Icon name="info" :size="13" class="wi" />
+          <span class="wl">{{ trouble.text }}</span>
+          <span class="sp"></span>
+          <button v-if="trouble.go" type="button" class="mb" data-h="btn" @click="emit('settings', trouble.go.part)">{{ t(trouble.go.label) }}</button>
+          <button v-if="trouble.seen" type="button" class="mb" data-h="btn" data-primary @click="seen">{{ t("assistant.trouble.ok") }}</button>
+        </div>
+      </div>
+    </Collapse>
     <!-- The voice's, as over the chat's box: the model's card, the wait before the words go, a word. -->
-    <VoiceModelCard v-else-if="voiceCard" v-bind="over" :card="voiceCard" where="assistant.voice.cardWhere" />
-    <p v-else-if="countdown" class="mic-word soon" v-bind="over" role="status">
-      <ChatIcon name="mic" :size="12" />
-      <span>{{ t("chatInput.voice.soon") }}</span>
-      <span class="g">· {{ t("chatInput.voice.soonHint") }}</span>
-    </p>
-    <p v-else-if="attachWord" class="mic-word refused" v-bind="over" role="status"><Icon name="info" :size="12" class="refused-i" />{{ attachWord }}</p>
-    <p v-else-if="micWord" class="mic-word" v-bind="over" role="status">
-      {{ micWord }}
-      <button v-if="micAction" class="nlink" type="button" @click="micAction.run()">{{ micAction.label }}</button>
-    </p>
-    </Transition>
+    <Collapse :show="lineKind === 'card'" fade v-bind="over">
+      <div class="lroom"><VoiceModelCard v-if="voiceCard" :card="voiceCard" where="assistant.voice.cardWhere" /></div>
+    </Collapse>
+    <Collapse :show="lineKind === 'soon'" fade v-bind="over">
+      <div class="lroom">
+        <p class="mic-word soon" role="status">
+          <ChatIcon name="mic" :size="12" />
+          <span>{{ t("chatInput.voice.soon") }}</span>
+          <span class="g">· {{ t("chatInput.voice.soonHint") }}</span>
+        </p>
+      </div>
+    </Collapse>
+    <Collapse :show="lineKind === 'refused'" fade v-bind="over">
+      <div class="lroom">
+        <p class="mic-word refused" role="status"><Icon name="info" :size="12" class="refused-i" />{{ attachWord }}</p>
+      </div>
+    </Collapse>
+    <Collapse :show="lineKind === 'mic'" fade v-bind="over">
+      <div class="lroom">
+        <p class="mic-word" role="status">
+          {{ micWord }}
+          <button v-if="micAction" class="nlink" type="button" @click="micAction.run()">{{ micAction.label }}</button>
+        </p>
+      </div>
+    </Collapse>
 
     <!-- The bar. -->
     <div :class="['bar', { told }]" v-bind="over" data-h="field" data-cut="8 8 8 8" data-hfade :data-state="waits ? 'wait' : undefined" :data-agent="agent" @click="takeBar">
@@ -2010,6 +2034,16 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
   min-width: 0;
 }
 
+/* A line over the bar eases to nothing (Collapse) with the column's gap under it: that gap is its own
+   room, and the box gives the column's back, as the chat's queue does. */
+.delta > :deep(.collapse) {
+  margin-bottom: -8px;
+}
+
+.lroom {
+  padding-bottom: 8px;
+}
+
 .mic-word {
   margin: 0;
   padding: 0 14px;
@@ -2093,7 +2127,7 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
     opacity: 0;
   }
 
-  /* A box that closes (the talk, the suggestions, a warning) fades out, rim and all. One that opens
+  /* A box that closes (the talk, the suggestions) fades out, rim and all. One that opens
      comes in by the kit's own light (its rim drawn round), and its words follow it in. */
   .db-leave-active {
     pointer-events: none;
@@ -2109,9 +2143,7 @@ onBeforeUnmount(() => window.removeEventListener("pointerdown", onDown, true));
   .tc > *,
   .sugs > *,
   .drop > *,
-  .warn > *,
-  .call,
-  .mic-word {
+  .call {
     animation: words-in 0.3s 0.06s cubic-bezier(0.2, 0, 0, 1) both;
   }
 }

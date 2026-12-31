@@ -9,10 +9,14 @@
  * inside; what it holds then follows the ease, so the ease doesn't follow what it holds.
  * `instant`: it comes and goes at once, as under reduced motion (a view coming up whose rows stand
  * where they are).
+ * `fade`: what it holds fades with the ease, in a moment after its room begins to open and out before
+ * it is shut (a line of words, which a clipped height alone would cut across).
  */
-const props = defineProps<{ show: boolean; keep?: boolean; fit?: boolean; instant?: boolean }>();
+const props = defineProps<{ show: boolean; keep?: boolean; fit?: boolean; instant?: boolean; fade?: boolean }>();
 
 const EASE = "height 0.2s cubic-bezier(0.2, 0, 0, 1)";
+const FADE_IN = "opacity 0.2s linear 0.06s";
+const FADE_OUT = "opacity 0.12s linear";
 
 type Run = { done: () => void; opening: boolean; timer: ReturnType<typeof setTimeout>; end: (event: TransitionEvent) => void; watcher: ResizeObserver | null };
 const runs = new WeakMap<HTMLElement, Run>();
@@ -34,11 +38,16 @@ function ease(box: HTMLElement, from: number, to: number, done: () => void, inne
   }
   box.style.overflow = "hidden";
   box.style.height = `${from}px`;
+  const opening = to > from;
+  if (props.fade && opening) box.style.opacity = "0";
   void box.offsetHeight;
-  box.style.transition = EASE;
+  box.style.transition = props.fade ? `${EASE}, ${opening ? FADE_IN : FADE_OUT}` : EASE;
   box.style.height = `${to}px`;
+  if (props.fade) box.style.opacity = opening ? "1" : "0";
+  // The last to end: an opening's fade, else the height.
+  const last = props.fade && opening ? "opacity" : "height";
   const end = (event: TransitionEvent): void => {
-    if (event.target === box && event.propertyName === "height") finish(box);
+    if (event.target === box && event.propertyName === last) finish(box);
   };
   // What it holds grew or shrank on the way: the height eases on toward it.
   const watcher = inner
@@ -50,7 +59,7 @@ function ease(box: HTMLElement, from: number, to: number, done: () => void, inne
   watcher?.observe(inner!);
   // Done all the same should no end come (a box hidden on the way); a new target restarts the
   // ease, so the fallback allows for one.
-  runs.set(box, { done, opening: to > from, end, watcher, timer: setTimeout(() => finish(box), 450) });
+  runs.set(box, { done, opening, end, watcher, timer: setTimeout(() => finish(box), 450) });
   box.addEventListener("transitionend", end);
 }
 
@@ -79,12 +88,13 @@ function settle(el: Element): void {
   box.style.height = "";
   box.style.overflow = "";
   box.style.transition = "";
+  box.style.opacity = "";
 }
 </script>
 
 <template>
   <Transition :css="false" @enter="enter" @after-enter="settle" @enter-cancelled="settle" @leave="leave" @after-leave="settle" @leave-cancelled="settle">
-    <div v-if="keep || show" v-show="!keep || show" :class="['collapse', { fit }]"><div class="held"><slot /></div></div>
+    <div v-if="keep || show" v-show="!keep || show" :class="['collapse', { fit }]" :data-hfade="fade ? '' : undefined"><div class="held"><slot /></div></div>
   </Transition>
 </template>
 

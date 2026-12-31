@@ -1696,12 +1696,15 @@ onBeforeUnmount(() => {
       </template>
     </div>
 
-    <!-- The text of a take, about to go (SM3). -->
-    <div v-if="countdown" class="vline" role="status">
-      <ChatIcon name="mic" :size="12" />
-      <span>{{ t("chatInput.voice.soon") }}</span>
-      <span class="g">· {{ t("chatInput.voice.soonHint") }}</span>
-    </div>
+    <!-- The text of a take, about to go (SM3): it comes and goes easing its height, the gap under it
+         with it, so the chat over it never jumps (the user's pick, 1 Jan: Y1). -->
+    <Collapse :show="!!countdown" :instant="still" fade>
+      <div class="vline" role="status">
+        <ChatIcon name="mic" :size="12" />
+        <span>{{ t("chatInput.voice.soon") }}</span>
+        <span class="g">· {{ t("chatInput.voice.soonHint") }}</span>
+      </div>
+    </Collapse>
 
     <div ref="box" data-h="pane" data-plain data-cut="7 7 7 7" :class="['box', { shell, dropping }]" @dragover="onDragOver" @dragleave="dropping = false" @drop="onDrop">
       <!-- What goes with the message stands over it, a line under it (the user's word, 14 Nov, from
@@ -2772,7 +2775,7 @@ button.chip-btn:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 0 4px;
+  padding: 0 4px 6px;
   font-size: 12px;
   color: var(--claude-text);
 }
