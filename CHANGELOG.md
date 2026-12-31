@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.54.2](https://github.com/aenzenith/pitwall/compare/v1.54.1...v1.54.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **backup:** an import tells the radio which tools it has ([1dd7bb6](https://github.com/aenzenith/pitwall/commit/1dd7bb617db22f19cb5dfb109bd09cfbf9de8429))
+* **laps:** closing a result early closes the session it was opening ([3499efb](https://github.com/aenzenith/pitwall/commit/3499efb02e273f09ed7f1ab7f616cebfff985cc2))
+* **notifications:** a permission request is told though another session ends ([309fdf8](https://github.com/aenzenith/pitwall/commit/309fdf8c32e32347a6099ebd4d007ba0b970ef19))
+* **phone:** a terminal takes the window's size of now once the phone lets go ([de9a836](https://github.com/aenzenith/pitwall/commit/de9a83625e9cf7b69cfe634825ce895c892d5d79))
+
 ## [1.54.1](https://github.com/aenzenith/pitwall/compare/v1.54.0...v1.54.1) (2026-12-29)
 
 
